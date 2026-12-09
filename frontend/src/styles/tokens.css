@@ -1,0 +1,92 @@
+/* Unified Native tokens for Velnora. Source of truth: /DESIGN.md */
+
+:root {
+  --canvas: #f6f6f4;
+  --well: #ecece9;
+  --hairline: #dcdcd8;
+  --ink: #111113;
+  --ink-2: #6e6e73;
+  --ink-3: #b4b4b9;
+  --amber: #b4791f;
+  --glow: #f2c97a;
+  --glow-disc: #fffbf0;
+  --mist: #dce5eb;
+  --haze: #f7ead7;
+  --dusk: #f4e2c8;
+  --scenic-mid: #f3efe8;
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-solid: rgba(255, 255, 255, 0.78);
+  --glass-clear: rgba(255, 255, 255, 0.5);
+  --rim-top: rgba(255, 255, 255, 0.95);
+  --rim-bottom: rgba(255, 255, 255, 0.25);
+  --white: #ffffff;
+  --shadow: 0 10px 30px rgba(17, 17, 19, 0.07);
+  --shadow-chip: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --scrim: rgba(17, 17, 19, 0.18);
+  --error: #c2452d;
+  --success: #3f7d58;
+
+  --canvas-dark: #0b0b0d;
+  --well-dark: #2a2a2e;
+  --hairline-dark: #303034;
+  --ink-dark: #f5f5f7;
+  --ink-2-dark: #98989f;
+  --ink-3-dark: #4a4a50;
+  --amber-dark: #e9b45c;
+  --glow-dark: #f3cb84;
+  --mist-dark: #141a20;
+  --glass-dark: rgba(44, 44, 48, 0.6);
+  --glass-clear-dark: rgba(44, 44, 48, 0.4);
+
+  --font: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", system-ui, sans-serif;
+  --figure-hero: 96px;
+  --figure-hero-unit: 38px;
+  --figure-panel: 64px;
+  --figure-panel-unit: 26px;
+  --figure-tile: 36px;
+  --figure-tile-unit: 17px;
+  --title: 34px;
+  --keyword: 26px;
+  --statement: 20px;
+  --body: 17px;
+  --label: 15px;
+  --caption: 13px;
+  --micro: 12px;
+  --tab: 10px;
+
+  --radius-track: 4px;
+  --radius-ribbon: 8px;
+  --radius-tile: 24px;
+  --radius-panel: 26px;
+  --radius-hero: 28px;
+  --radius-capsule: 9999px;
+
+  --space-page: 12px;
+  --space-page-list: 12px;
+  --space-panel: 14px;
+  --space-hero: 46px;
+  --blur: 24px;
+  --toolbar: 36px;
+  --button: 50px;
+  --bar: 62px;
+  --row: 54px;
+  --row-sub: 66px;
+}
+
+[data-theme="dark"] {
+  --canvas: var(--canvas-dark);
+  --well: var(--well-dark);
+  --hairline: var(--hairline-dark);
+  --ink: var(--ink-dark);
+  --ink-2: var(--ink-2-dark);
+  --ink-3: var(--ink-3-dark);
+  --amber: var(--amber-dark);
+  --glow: var(--glow-dark);
+  --mist: var(--mist-dark);
+  --glass: var(--glass-dark);
+  --glass-clear: var(--glass-clear-dark);
+  --rim-top: rgba(255, 255, 255, 0.18);
+  --rim-bottom: rgba(255, 255, 255, 0.04);
+  --shadow: none;
+}
