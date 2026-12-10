@@ -2,11 +2,13 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { IconButton, PrimaryDock, Row, Screen } from "../components/ui";
-import { formatMonthDay, formatYuan, statusLabel } from "../lib/format";
+import { formatMonthDay, formatYuan } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 
 export function OrdersPage() {
   const navigate = useNavigate();
+  const { t, count, statusLabel } = useI18n();
   const orders = useShopStore((state) => state.orders);
   const pendingId = orders.find((order) => order.status === "pending")?.id;
 
@@ -14,16 +16,17 @@ export function OrdersPage() {
     <Screen
       tone="quiet"
       variant="list"
-      dock={orders.length === 0 ? <PrimaryDock label="去选购" onClick={() => navigate("/shop")} /> : undefined}
+      pcWidth="medium"
+      dock={orders.length === 0 ? <PrimaryDock label={t("common.goShop")} onClick={() => navigate("/shop")} /> : undefined}
     >
       <header className="toolbar notice-toolbar">
         <div className="notice-toolbar-left">
-          <IconButton name="back" label="返回" onClick={() => navigate("/account")} />
-          <h1 className="notice-title">订单</h1>
+          <IconButton name="back" label={t("common.back")} onClick={() => navigate("/account")} />
+          <h1 className="notice-title">{t("orders.title")}</h1>
         </div>
       </header>
       {orders.length === 0 ? (
-        <p className="note">还没有收下的订单。</p>
+        <p className="note">{t("orders.emptyDesc")}</p>
       ) : (
         <div className="glass panel-list">
           {orders.map((order) => (
@@ -31,8 +34,8 @@ export function OrdersPage() {
               key={order.id}
               icon="bag"
               title={order.id}
-              sub={`${formatMonthDay(order.createdAt)} · ${order.items.length} 件`}
-              value={statusLabel[order.status]}
+              sub={`${formatMonthDay(order.createdAt)} · ${count(order.items.length, "item")}`}
+              value={statusLabel(order.status)}
               current={order.id === pendingId}
               chevron
               onClick={() => navigate(`/order/${order.id}`)}
@@ -46,6 +49,7 @@ export function OrdersPage() {
 
 export function OrderDetailPage() {
   const navigate = useNavigate();
+  const { t, L, unit, statusLabel, productText } = useI18n();
   const { id = "" } = useParams();
   const orders = useShopStore((state) => state.orders);
   const products = useShopStore((state) => state.catalog.products);
@@ -62,12 +66,12 @@ export function OrderDetailPage() {
 
   if (!order) {
     return (
-      <Screen tone="quiet" variant="list" dock={<PrimaryDock label="返回首页" onClick={() => navigate("/")} />}>
+      <Screen tone="quiet" variant="list" pcWidth="medium" dock={<PrimaryDock label={L("返回首页", "Back to Home", "Về trang chủ")} onClick={() => navigate("/")} />}>
         <header className="toolbar">
-          <IconButton name="back" label="返回" onClick={goBack} />
+          <IconButton name="back" label={t("common.back")} onClick={goBack} />
         </header>
-        <h1 className="large-title">没有这单</h1>
-        <p className="note">它不在这台设备上。</p>
+        <h1 className="large-title">{L("没有这单", "Order Not Found", "Không tìm thấy đơn")}</h1>
+        <p className="note">{L("它不在这台设备上。", "This order is not on this device.", "Đơn hàng không có trên thiết bị này.")}</p>
       </Screen>
     );
   }
@@ -81,7 +85,7 @@ export function OrderDetailPage() {
     try {
       await confirmReceipt(order.id);
     } catch (cause) {
-      setReceiptError(cause instanceof Error ? cause.message : "确认收货没有成功");
+      setReceiptError(cause instanceof Error ? cause.message : L("确认收货没有成功", "Could not confirm receipt", "Không thể xác nhận đã nhận"));
     } finally {
       setReceiptPending(false);
     }
@@ -101,29 +105,30 @@ export function OrderDetailPage() {
     <Screen
       tone="scenic"
       variant="list"
+      pcWidth="medium"
       dock={
         order.status === "shipped" ? (
           <PrimaryDock
-            label={receiptPending ? "正在确认" : "确认收货"}
+            label={receiptPending ? L("正在确认", "Confirming...", "Đang xác nhận...") : L("确认收货", "Confirm Receipt", "Xác nhận đã nhận")}
             disabled={receiptPending}
             onClick={() => void receive()}
           />
         ) : (
-          <PrimaryDock label="返回首页" onClick={() => navigate("/")} />
+          <PrimaryDock label={L("返回首页", "Back to Home", "Về trang chủ")} onClick={() => navigate("/")} />
         )
       }
     >
       <header className="toolbar notice-toolbar">
         <div className="notice-toolbar-left">
-          <IconButton name="back" label="返回" onClick={goBack} />
-          <h1 className="notice-title">订单详情</h1>
+          <IconButton name="back" label={t("common.back")} onClick={goBack} />
+          <h1 className="notice-title">{t("orders.detailTitle")}</h1>
         </div>
       </header>
       <div className="stack">
         <section className="glass clear panel-hero">
           <div className="panel-head">
-            <strong>流转进度</strong>
-            <em>{statusLabel[order.status]}</em>
+            <strong>{L("流转进度", "Order Progress", "Tiến độ đơn hàng")}</strong>
+            <em>{statusLabel(order.status)}</em>
           </div>
           <div className="progress-row">
             <div className="progress-track">
@@ -133,16 +138,16 @@ export function OrderDetailPage() {
           </div>
           <div className="stamps">
             <div className="stamp">
-              <span>已收下</span>
-              <b>工作室</b>
+              <span>{L("已收下", "Placed", "Đã đặt")}</span>
+              <b>{L("已接单", "Confirmed", "Đã xác nhận")}</b>
             </div>
             <div className="stamp">
-              <span>已发出</span>
-              <b>在路上</b>
+              <span>{L("已发出", "Shipped", "Đang giao")}</span>
+              <b>{L("在路上", "In Transit", "Đang vận chuyển")}</b>
             </div>
             <div className="stamp">
-              <span>已完成</span>
-              <b>已送到</b>
+              <span>{L("已完成", "Delivered", "Hoàn tất")}</span>
+              <b>{L("已送到", "Arrived", "Đã nhận")}</b>
             </div>
           </div>
         </section>
@@ -154,8 +159,8 @@ export function OrderDetailPage() {
               <Row
                 key={item.productId}
                 image={product?.image || `https://picsum.photos/seed/velnora-${item.productId}/800/800`}
-                title={item.name}
-                sub={`${item.qty} ${item.unit}`}
+                title={product ? productText(product, "name") : item.name}
+                sub={`${item.qty} ${unit(item.unit)}`}
                 value={formatYuan(item.price * item.qty)}
                 chevron
                 onClick={() => navigate(`/product/${item.productId}`)}
@@ -164,16 +169,16 @@ export function OrderDetailPage() {
           })}
         </div>
         <div className="glass panel-list">
-          <Row title="订单号" value={`${order.id} · ${formatMonthDay(order.createdAt)}`} />
-          <Row title="实付金额" value={formatYuan(order.total)} />
-          <Row title="收件人" value={order.contact.name} />
-          <Row title="手机" value={order.contact.phone} />
-          <Row title="地址" value={order.contact.address} />
-          {order.contact.note ? <Row title="备注" value={order.contact.note} /> : null}
+          <Row title={L("订单号", "Order ID", "Mã đơn")} value={`${order.id} · ${formatMonthDay(order.createdAt)}`} />
+          <Row title={L("实付金额", "Total Paid", "Tổng thanh toán")} value={formatYuan(order.total)} />
+          <Row title={t("checkout.recipient")} value={order.contact.name} />
+          <Row title={t("checkout.phone")} value={order.contact.phone} />
+          <Row title={t("checkout.address")} value={order.contact.address} />
+          {order.contact.note ? <Row title={t("checkout.note")} value={order.contact.note} /> : null}
         </div>
         {receiptError ? <p className="form-error">{receiptError}</p> : null}
         <button type="button" className="text-btn" onClick={reorder}>
-          再来一单
+          {t("orders.reorder")}
           <Icon name="chevron" size={13} className="chevron" />
         </button>
       </div>

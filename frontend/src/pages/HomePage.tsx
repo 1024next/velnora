@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { SmartImage } from "../components/SmartImage";
 import { IconButton, LangToggle, Pill, Row, Screen, SectionLabel, Sheet, TabBar } from "../components/ui";
 import { soldCount } from "../lib/format";
 import { useI18n } from "../lib/i18n";
@@ -14,13 +15,15 @@ const actions: Array<{ id: Category; label: string; icon: string }> = [
   { id: "candle", label: "烛火", icon: "flame" },
 ];
 
+let savedHomeVisibleCount = 12;
+
 export function HomePage() {
   const navigate = useNavigate();
-  const { locale, t, catLabel, productText } = useI18n();
+  const { locale, setLocale, t, L, formatPrice, count, catLabel, productText } = useI18n();
   const catalog = useShopStore((state) => state.catalog);
   const products = catalog.products;
   const [studioOpen, setStudioOpen] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(12);
+  const [visibleCount, setVisibleCount] = useState(savedHomeVisibleCount);
   const [heroIndex, setHeroIndex] = useState(0);
   const heroTrackRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -84,7 +87,11 @@ export function HomePage() {
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          setVisibleCount((count) => Math.min(count + 12, mixedFeed.length));
+          setVisibleCount((prev) => {
+            const next = Math.min(prev + 12, mixedFeed.length);
+            savedHomeVisibleCount = next;
+            return next;
+          });
         }
       },
       { rootMargin: "220px" },
@@ -102,7 +109,7 @@ export function HomePage() {
     <Screen tone="scenic" variant="hero" dock={<TabBar current="home" />}>
       <header className="toolbar home-mobile-toolbar" style={{ marginBottom: 14 }}>
         <Pill onClick={() => setStudioOpen(true)}>
-          {catalog.shop.name} · {catalog.shop.place}
+          {catalog.shop.name} · {L("中国", "Global", "Việt Nam")}
         </Pill>
         <div className="toolbar-actions">
           <LangToggle />
@@ -130,14 +137,14 @@ export function HomePage() {
                   className="glass home-featured-card pressable"
                   onClick={() => navigate(`/product/${item.id}`)}
                 >
-                  {item.image ? (
-                    <img
-                      className="home-featured-img"
-                      src={item.image}
-                      alt={productText(item, "name")}
-                      loading="eager"
-                    />
-                  ) : null}
+                  <SmartImage
+                    className="home-featured-img"
+                    src={item.image}
+                    alt={productText(item, "name")}
+                    width={152}
+                    height={152}
+                    loading="eager"
+                  />
                   <div className="home-featured-info">
                     <span className="home-featured-badge">
                       {t("home.featuredBadge")} · {productText(item, "series")}
@@ -148,11 +155,8 @@ export function HomePage() {
                       {productText(item, "note") ? ` · ${productText(item, "note")}` : ""}
                     </p>
                     <div className="home-featured-foot">
-                      <span className="home-featured-price">
-                        <small>¥</small>
-                        {item.price}
-                      </span>
-                      <span className="home-featured-cta">{locale === "en" ? "View" : "去看看"}</span>
+                      <span className="home-featured-price">{formatPrice(item.price)}</span>
+                      <span className="home-featured-cta">{L("去看看", "View", "Xem ngay")}</span>
                     </div>
                   </div>
                 </button>
@@ -208,21 +212,16 @@ export function HomePage() {
                 className="glass product-card pressable"
                 onClick={() => navigate(`/product/${product.id}`)}
               >
-                {product.image ? (
-                  <img className="product-card-img" src={product.image} alt={product.name} loading="lazy" />
-                ) : null}
+                <SmartImage className="product-card-img" src={product.image} alt={productText(product, "name")} />
                 <div className="product-card-body">
                   <h3 className="product-card-name">{productText(product, "name")}</h3>
                   <p className="product-card-sub">
                     {catLabel(product.category)} · {productText(product, "summary")}
                   </p>
                   <div className="product-card-foot">
-                    <span className="product-card-price">
-                      <small>¥</small>
-                      {product.price}
-                    </span>
+                    <span className="product-card-price">{formatPrice(product.price)}</span>
                     <span className="product-card-stock">
-                      {locale === "en" ? `${soldCount(product.id)} sold` : `已售 ${soldCount(product.id)}`}
+                      {L(`已售 ${soldCount(product.id)}`, `${soldCount(product.id)} sold`, `Đã bán ${soldCount(product.id)}`)}
                     </span>
                   </div>
                 </div>
@@ -233,7 +232,7 @@ export function HomePage() {
 
         <div>
           <div className="section-head">
-            <SectionLabel>热销与新品</SectionLabel>
+            <SectionLabel>{t("home.trending")}</SectionLabel>
           </div>
           <div className="product-grid">
             {arrivals.map((product) => (
@@ -243,24 +242,19 @@ export function HomePage() {
                 className="glass product-card pressable"
                 onClick={() => navigate(`/product/${product.id}`)}
               >
-                {product.image ? (
-                  <img className="product-card-img" src={product.image} alt={product.name} loading="lazy" />
-                ) : null}
+                <SmartImage className="product-card-img" src={product.image} alt={productText(product, "name")} />
                 <div className="product-card-body">
                   <h3 className="product-card-name">{productText(product, "name")}</h3>
                   <p className="product-card-sub">
                     <span style={product.featured ? { color: "var(--amber)", fontWeight: 600 } : undefined}>
-                      {product.featured ? (locale === "en" ? "Featured" : "今日主推") : catLabel(product.category)}
+                      {product.featured ? L("今日主推", "Featured", "Nổi bật") : catLabel(product.category)}
                     </span>{" "}
                     · {productText(product, "summary")}
                   </p>
                   <div className="product-card-foot">
-                    <span className="product-card-price">
-                      <small>¥</small>
-                      {product.price}
-                    </span>
+                    <span className="product-card-price">{formatPrice(product.price)}</span>
                     <span className="product-card-stock">
-                      {locale === "en" ? `${soldCount(product.id)} sold` : `已售 ${soldCount(product.id)}`}
+                      {L(`已售 ${soldCount(product.id)}`, `${soldCount(product.id)} sold`, `Đã bán ${soldCount(product.id)}`)}
                     </span>
                   </div>
                 </div>
@@ -270,35 +264,80 @@ export function HomePage() {
           <div ref={sentinelRef} style={{ padding: "14px 0 4px", textAlign: "center" }}>
             <p className="note" style={{ margin: 0 }}>
               {hasMore
-                ? `下滑加载更多 · 已显示 ${arrivals.length} / ${mixedFeed.length} 件`
-                : `已显示全部 ${products.length} 件商品`}
+                ? L(
+                    `下滑加载更多 · 已显示 ${arrivals.length} / ${count(mixedFeed.length, "item")}`,
+                    `Scroll for more · ${arrivals.length} / ${count(mixedFeed.length, "item")}`,
+                    `Kéo để xem thêm · ${arrivals.length} / ${count(mixedFeed.length, "item")}`,
+                  )
+                : L(
+                    `已显示全部 ${count(products.length, "item")}`,
+                    `Showing all ${count(products.length, "item")}`,
+                    `Đã hiển thị tất cả ${count(products.length, "item")}`,
+                  )}
             </p>
           </div>
         </div>
 
         <button type="button" className="glass single pressable" onClick={() => setStudioOpen(true)}>
           <span className="row-icon">
-            <Icon name="bag" size={22} />
+            <Icon name="globe" size={22} />
           </span>
           <span className="row-text">
-            <span className="row-title">工作室现货直发</span>
-            <span className="row-sub">{catalog.shop.shipNote}</span>
+            <span className="row-title">
+              {L("全球直发 · 多币种结算", "Global Shipping · Multi-Currency", "Giao hàng quốc tế · Đa tiền tệ")}
+            </span>
+            <span className="row-sub">
+              {L("支持中国、国际及越南地区配送", "Shipping across China, Global & Vietnam", "Hỗ trợ giao hàng Trung Quốc, Quốc tế & Việt Nam")}
+            </span>
           </span>
           <Icon name="chevron" size={13} className="chevron" />
         </button>
       </div>
 
       {studioOpen ? (
-        <Sheet title="工作室" onClose={() => setStudioOpen(false)}>
+        <Sheet title={L("国家与地区", "Region & Currency", "Quốc gia & Tiền tệ")} onClose={() => setStudioOpen(false)}>
           <div className="sheet-hero">
             <p className="eyebrow">{catalog.shop.name}</p>
-            <p className="statement">{catalog.shop.place}工作室</p>
-            <p className="note">{catalog.shop.address}</p>
+            <p className="statement">{L("选择国家 / 地区", "Choose your region", "Chọn quốc gia / khu vực")}</p>
+            <p className="note">
+              {L(
+                "切换地区将自动同步界面语言与结算货币",
+                "Switching region automatically updates language and currency",
+                "Đổi khu vực sẽ tự động đồng bộ ngôn ngữ và đơn vị tiền tệ",
+              )}
+            </p>
           </div>
           <div className="glass panel-list">
-            <Row icon="sun" title="现在开着" sub={catalog.shop.hours} current />
-            <Row icon="arrow" title="地址" sub={catalog.shop.address} />
-            <Row icon="bag" title="寄出" sub={catalog.shop.shipNote} />
+            <Row
+              icon={locale === "zh" ? "check" : "globe"}
+              title="中国 (China)"
+              sub="简体中文 · ¥ CNY"
+              current={locale === "zh"}
+              onClick={() => {
+                setLocale("zh");
+                setStudioOpen(false);
+              }}
+            />
+            <Row
+              icon={locale === "en" ? "check" : "globe"}
+              title="United States / Global"
+              sub="English · $ USD"
+              current={locale === "en"}
+              onClick={() => {
+                setLocale("en");
+                setStudioOpen(false);
+              }}
+            />
+            <Row
+              icon={locale === "vi" ? "check" : "globe"}
+              title="Việt Nam"
+              sub="Tiếng Việt · ₫ VND"
+              current={locale === "vi"}
+              onClick={() => {
+                setLocale("vi");
+                setStudioOpen(false);
+              }}
+            />
           </div>
         </Sheet>
       ) : null}

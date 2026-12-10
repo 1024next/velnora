@@ -15,7 +15,7 @@ function maskPhone(phone: string) {
 
 export function AccountPage() {
   const navigate = useNavigate();
-  const { locale, setLocale, t } = useI18n();
+  const { locale, setLocale, t, L } = useI18n();
   const orders = useShopStore((state) => state.orders);
   const address = useShopStore((state) => state.address);
   const catalog = useShopStore((state) => state.catalog);
@@ -31,7 +31,7 @@ export function AccountPage() {
   const orderUnit = t("common.ordersUnit") || undefined;
 
   return (
-    <Screen tone="quiet" variant="list" dock={<TabBar current="account" />}>
+    <Screen tone="quiet" variant="list" pcWidth="medium" dock={<TabBar current="account" />}>
       <h1 className="large-title">{t("account.title")}</h1>
       <div className="stack">
         {user ? (
@@ -140,10 +140,20 @@ export function AccountPage() {
             <Row
               icon={locale === "en" ? "check" : "globe"}
               title="English"
-              sub="英文界面"
+              sub="English"
               current={locale === "en"}
               onClick={() => {
                 setLocale("en");
+                setLangSheet(false);
+              }}
+            />
+            <Row
+              icon={locale === "vi" ? "check" : "globe"}
+              title="Tiếng Việt"
+              sub="Vietnamese"
+              current={locale === "vi"}
+              onClick={() => {
+                setLocale("vi");
                 setLangSheet(false);
               }}
             />
@@ -177,13 +187,28 @@ export function AccountPage() {
           <div className="sheet-hero">
             <p className="eyebrow">{catalog.shop.name}</p>
             <p className="statement">
-              {catalog.shop.place} {t("account.offlineStore")}
+              {L("全球直营独立站", "Global Official Store", "Cửa hàng chính hãng toàn cầu")}
             </p>
-            <p className="note">{catalog.shop.address}</p>
+            <p className="note">
+              {L(
+                "支持多语言与多币种结算，面向全球直发",
+                "Multi-language & multi-currency storefront with global fulfillment",
+                "Hỗ trợ đa ngôn ngữ, đa tiền tệ và giao hàng quốc tế",
+              )}
+            </p>
           </div>
           <div className="glass panel-list">
-            <Row icon="store" title={t("account.hours")} sub={catalog.shop.hours} current />
-            <Row icon="package" title={t("account.shipping")} sub={catalog.shop.shipNote} />
+            <Row
+              icon="store"
+              title={t("account.hours")}
+              sub={L("全天候在线接单 · 客服 09:00–22:00", "24/7 Online · Support 09:00–22:00", "Đặt hàng 24/7 · Hỗ trợ 09:00–22:00")}
+              current
+            />
+            <Row
+              icon="package"
+              title={t("account.shipping")}
+              sub={L("24–48 小时内发出，支持国际物流追踪", "Dispatched in 24–48h with global tracking", "Gửi hàng trong 24–48 giờ, có mã vận đơn quốc tế")}
+            />
           </div>
         </Sheet>
       ) : null}
@@ -193,7 +218,7 @@ export function AccountPage() {
 
 export function FavoritesPage() {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, L } = useI18n();
   const favorites = useShopStore((state) => state.favorites);
   const products = useShopStore((state) => state.catalog.products);
   const items = favorites
@@ -222,7 +247,7 @@ export function FavoritesPage() {
               icon={iconFor(product.category)}
               image={product.image}
               title={product.name}
-              sub={`${product.summary} · ${t("common.stockLeft")} ${product.stock}`}
+              sub={`${product.summary} · ${L(`剩 ${product.stock}`, `${product.stock} left`, `Còn ${product.stock}`)}`}
               value={formatYuan(product.price)}
               muted={product.stock <= 0}
               chevron
@@ -255,7 +280,7 @@ export function AddressPage() {
   }
 
   return (
-    <Screen tone="quiet" variant="list" dock={<PrimaryDock label={t("account.saveAddress")} onClick={save} />}>
+    <Screen tone="quiet" variant="list" pcWidth="medium" dock={<PrimaryDock label={t("account.saveAddress")} onClick={save} />}>
       <header className="toolbar notice-toolbar">
         <div className="notice-toolbar-left">
           <IconButton name="back" label={t("common.back")} onClick={() => navigate("/account")} />

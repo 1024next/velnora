@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { SmartImage } from "../components/SmartImage";
 import { Screen, TabBar } from "../components/ui";
 import { soldCount } from "../lib/format";
 import { useI18n } from "../lib/i18n";
@@ -20,7 +21,7 @@ type ViewMode = "grid" | "list";
 export function ShopPage() {
   const navigate = useNavigate();
   const { category } = useParams();
-  const { locale, catLabel, productText } = useI18n();
+  const { t, L, formatPrice, count, catLabel, productText } = useI18n();
   const products = useShopStore((state) => state.catalog.products);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("default");
@@ -74,14 +75,14 @@ export function ShopPage() {
 
   return (
     <Screen tone="quiet" variant="list" dock={<TabBar current="shop" />}>
-      <h1 className="large-title">选购</h1>
-      <div className="segment" role="tablist" aria-label="分类">
+      <h1 className="large-title">{t("shop.title")}</h1>
+      <div className="segment" role="tablist" aria-label={L("分类", "Categories", "Danh mục")}>
         <button
           type="button"
           className={activeCategory === "all" ? "active" : undefined}
           onClick={() => navigate("/shop")}
         >
-          全部
+          {t("common.all")}
         </button>
         {groups.map((group) => (
           <button
@@ -90,7 +91,7 @@ export function ShopPage() {
             className={activeCategory === group.id ? "active" : undefined}
             onClick={() => navigate(`/shop/${group.id}`)}
           >
-            {group.label}
+            {catLabel(group.id)}
           </button>
         ))}
       </div>
@@ -100,34 +101,34 @@ export function ShopPage() {
         <input
           ref={inputRef}
           value={query}
-          placeholder="搜一件器物"
+          placeholder={t("shop.searchPlaceholder")}
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
 
       <div className="filter-bar">
-        <div className="chips" role="group" aria-label="排序">
+        <div className="chips" role="group" aria-label={L("排序", "Sort", "Sắp xếp")}>
           <button type="button" className={sort === "default" ? "chip active" : "chip"} onClick={() => setSort("default")}>
-            默认
+            {t("shop.sortDefault")}
           </button>
           <button type="button" className={sort === "price-asc" ? "chip active" : "chip"} onClick={() => setSort("price-asc")}>
-            价格从低到高
+            {t("shop.sortPriceAsc")}
           </button>
           <button type="button" className={sort === "stock-desc" ? "chip active" : "chip"} onClick={() => setSort("stock-desc")}>
-            库存充足优先
+            {t("shop.sortStock")}
           </button>
         </div>
         <button
           type="button"
           className="view-toggle pressable"
-          aria-label={view === "grid" ? "切换为列表视图" : "切换为双列卡片视图"}
+          aria-label={view === "grid" ? t("shop.viewList") : t("shop.viewGrid")}
           onClick={() => setView((prev) => (prev === "grid" ? "list" : "grid"))}
         >
           <Icon name={view === "grid" ? "list" : "grid"} size={16} />
         </button>
       </div>
 
-      {visible.length === 0 ? <p className="note empty-copy">没有叫这个的器物</p> : null}
+      {visible.length === 0 ? <p className="note empty-copy">{t("shop.empty")}</p> : null}
 
       {shown.length > 0 && view === "grid" ? (
         <div className="product-grid">
@@ -138,24 +139,19 @@ export function ShopPage() {
               className="glass product-card pressable"
               onClick={() => navigate(`/product/${product.id}`)}
             >
-              {product.image ? (
-                <img className="product-card-img" src={product.image} alt={product.name} loading="lazy" />
-              ) : null}
+              <SmartImage className="product-card-img" src={product.image} alt={productText(product, "name")} />
               <div className="product-card-body">
                 <h3 className="product-card-name">{productText(product, "name")}</h3>
                 <p className="product-card-sub">
                   <span style={product.featured ? { color: "var(--amber)", fontWeight: 600 } : undefined}>
-                    {product.featured ? (locale === "en" ? "Featured" : "今日主推") : catLabel(product.category)}
+                    {product.featured ? L("今日主推", "Featured", "Nổi bật") : catLabel(product.category)}
                   </span>{" "}
                   · {productText(product, "summary")}
                 </p>
                 <div className="product-card-foot">
-                  <span className="product-card-price">
-                    <small>¥</small>
-                    {product.price}
-                  </span>
+                  <span className="product-card-price">{formatPrice(product.price)}</span>
                   <span className="product-card-stock">
-                    {locale === "en" ? `${soldCount(product.id)} sold` : `已售 ${soldCount(product.id)}`}
+                    {L(`已售 ${soldCount(product.id)}`, `${soldCount(product.id)} sold`, `Đã bán ${soldCount(product.id)}`)}
                   </span>
                 </div>
               </div>
@@ -173,9 +169,7 @@ export function ShopPage() {
               className="glass product-list-card pressable"
               onClick={() => navigate(`/product/${product.id}`)}
             >
-              {product.image ? (
-                <img className="product-list-img" src={product.image} alt={product.name} loading="lazy" />
-              ) : null}
+              <SmartImage className="product-list-img" src={product.image} alt={productText(product, "name")} width={108} height={108} />
               <div className="product-list-body">
                 <h3 className="product-list-title">{productText(product, "name")}</h3>
                 <p className="product-list-meta">
@@ -186,17 +180,14 @@ export function ShopPage() {
                   {product.origin ? <span className="product-list-tag">{product.origin}</span> : null}
                   {product.featured ? (
                     <span className="product-list-tag" style={{ color: "var(--amber)", fontWeight: 600 }}>
-                      {locale === "en" ? "Featured" : "今日主推"}
+                      {L("今日主推", "Featured", "Nổi bật")}
                     </span>
                   ) : null}
                 </div>
                 <div className="product-list-foot">
-                  <span className="product-list-price">
-                    <small>¥</small>
-                    {product.price}
-                  </span>
+                  <span className="product-list-price">{formatPrice(product.price)}</span>
                   <span className="product-list-stock">
-                    {locale === "en" ? `${soldCount(product.id)} sold` : `已售 ${soldCount(product.id)}`}
+                    {L(`已售 ${soldCount(product.id)}`, `${soldCount(product.id)} sold`, `Đã bán ${soldCount(product.id)}`)}
                   </span>
                 </div>
               </div>
@@ -208,7 +199,17 @@ export function ShopPage() {
       {visible.length > 0 ? (
         <div ref={sentinelRef} style={{ padding: "14px 0 4px", textAlign: "center" }}>
           <p className="note" style={{ margin: 0 }}>
-            {hasMore ? `下滑加载更多 · 已显示 ${shown.length} / ${visible.length} 件` : `已显示全部 ${visible.length} 件商品`}
+            {hasMore
+              ? L(
+                  `下滑加载更多 · 已显示 ${shown.length} / ${count(visible.length, "item")}`,
+                  `Scroll for more · ${shown.length} / ${count(visible.length, "item")}`,
+                  `Kéo để xem thêm · ${shown.length} / ${count(visible.length, "item")}`,
+                )
+              : L(
+                  `已显示全部 ${count(visible.length, "item")}`,
+                  `Showing all ${count(visible.length, "item")}`,
+                  `Đã hiển thị tất cả ${count(visible.length, "item")}`,
+                )}
           </p>
         </div>
       ) : null}

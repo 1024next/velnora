@@ -41,6 +41,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/logout", s.adminLogout)
 	mux.HandleFunc("GET /api/admin/me", s.adminMe)
 
+	mux.HandleFunc("GET /api/admin/catalog", s.admin(s.adminCatalog))
+	mux.HandleFunc("GET /api/admin/products", s.admin(s.adminProducts))
 	mux.HandleFunc("GET /api/admin/orders", s.admin(s.adminOrders))
 	mux.HandleFunc("PATCH /api/admin/orders/{id}", s.admin(s.adminOrderStatus))
 	mux.HandleFunc("POST /api/admin/products", s.admin(s.adminCreateProduct))
@@ -64,12 +66,25 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (s *Server) catalog(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.store.Catalog())
+func (s *Server) catalog(w http.ResponseWriter, r *http.Request) {
+	lang := requestLocale(r)
+	cat := s.store.Catalog()
+	localized := make([]store.Product, len(cat.Products))
+	for i, p := range cat.Products {
+		localized[i] = localizeProduct(p, lang)
+	}
+	cat.Products = localized
+	writeJSON(w, http.StatusOK, cat)
 }
 
-func (s *Server) products(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.store.Catalog().Products)
+func (s *Server) products(w http.ResponseWriter, r *http.Request) {
+	lang := requestLocale(r)
+	list := s.store.Catalog().Products
+	localized := make([]store.Product, len(list))
+	for i, p := range list {
+		localized[i] = localizeProduct(p, lang)
+	}
+	writeJSON(w, http.StatusOK, localized)
 }
 
 func (s *Server) product(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +93,7 @@ func (s *Server) product(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, product)
+	writeJSON(w, http.StatusOK, localizeProduct(product, requestLocale(r)))
 }
 
 func (s *Server) productReviews(w http.ResponseWriter, r *http.Request) {
@@ -245,6 +260,14 @@ func (s *Server) adminMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, user)
 }
 
+func (s *Server) adminCatalog(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.store.Catalog())
+}
+
+func (s *Server) adminProducts(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.store.Catalog().Products)
+}
+
 func (s *Server) adminOrders(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.store.Orders())
 }
@@ -372,7 +395,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Token")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Token, X-Locale")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

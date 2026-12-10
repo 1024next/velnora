@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useI18n, type MessageKey } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 import { Icon } from "./Icon";
@@ -53,20 +53,89 @@ export function Figure({
   );
 }
 
+function PcNav() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { t } = useI18n();
+  const cartCount = useShopStore((state) => state.cart.reduce((sum, line) => sum + line.qty, 0));
+  const activeTab: TabKey | "" =
+    pathname === "/"
+      ? "home"
+      : pathname.startsWith("/shop") || pathname.startsWith("/product")
+        ? "shop"
+        : pathname.startsWith("/cart") || pathname.startsWith("/checkout")
+          ? "cart"
+          : pathname.startsWith("/account") || pathname.startsWith("/orders") || pathname.startsWith("/support") || pathname.startsWith("/auth")
+            ? "account"
+            : "";
+
+  return (
+    <header className="pc-nav">
+      <div className="pc-nav-inner">
+        <button type="button" className="pc-brand" onClick={() => navigate("/")}>
+          VELNORA
+        </button>
+        <nav className="pc-nav-links" aria-label="Main">
+          {tabs.map((tab) => {
+            const label = t(tab.labelKey);
+            const badge = tab.name === "cart" && cartCount > 0 ? (cartCount > 99 ? "99+" : String(cartCount)) : "";
+            return (
+              <button
+                key={tab.name}
+                type="button"
+                className={cx("pc-nav-link", activeTab === tab.name && "active")}
+                onClick={() => navigate(tab.to)}
+              >
+                <span>{label}</span>
+                {badge ? <span className="pc-nav-badge">{badge}</span> : null}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="pc-nav-right">
+          <button
+            type="button"
+            className="pc-nav-icon pressable"
+            aria-label={t("common.search")}
+            onClick={() => {
+              sessionStorage.setItem("velnora-focus-search", "1");
+              navigate("/shop");
+            }}
+          >
+            <Icon name="search" size={17} />
+          </button>
+          <LangToggle />
+          <button
+            type="button"
+            className="pc-nav-icon pressable"
+            aria-label={t("home.notifications")}
+            onClick={() => navigate("/notifications")}
+          >
+            <Icon name="bell" size={17} />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
 export function Screen({
   tone,
   variant = "hero",
+  pcWidth = "wide",
   children,
   dock,
 }: {
   tone: "quiet" | "scenic" | "warm";
   variant?: "hero" | "list";
+  pcWidth?: "wide" | "medium" | "narrow";
   children: ReactNode;
   dock?: ReactNode;
 }) {
   return (
     <div className={cx("shell", `tone-${tone}`)}>
-      <div className={cx("screen-pad", `variant-${variant}`)}>{children}</div>
+      <PcNav />
+      <div className={cx("screen-pad", `variant-${variant}`, `pc-w-${pcWidth}`)}>{children}</div>
       {dock}
     </div>
   );
@@ -170,17 +239,46 @@ const tabs: Array<{ to: string; icon: string; labelKey: MessageKey; name: TabKey
 ];
 
 export function LangToggle() {
-  const { locale, setLocale } = useI18n();
+  const { locale, setLocale, t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const label = locale === "zh" ? "中文" : locale === "en" ? "EN" : "VI";
+  const options: Array<{ code: "zh" | "en" | "vi"; title: string; sub: string }> = [
+    { code: "zh", title: "简体中文", sub: "CNY · ¥" },
+    { code: "en", title: "English", sub: "USD · $" },
+    { code: "vi", title: "Tiếng Việt", sub: "VND · ₫" },
+  ];
+
   return (
-    <button
-      type="button"
-      className="glass lang-toggle pressable"
-      aria-label={locale === "zh" ? "Switch to English" : "切换为中文"}
-      onClick={() => setLocale(locale === "zh" ? "en" : "zh")}
-    >
-      <Icon name="globe" size={14} />
-      <span>{locale === "zh" ? "EN" : "中"}</span>
-    </button>
+    <>
+      <button
+        type="button"
+        className="glass lang-toggle pressable"
+        aria-label={t("account.language")}
+        onClick={() => setOpen(true)}
+      >
+        <Icon name="globe" size={14} />
+        <span>{label}</span>
+      </button>
+      {open ? (
+        <Sheet title={t("account.language")} onClose={() => setOpen(false)}>
+          <div className="glass panel-list">
+            {options.map((opt) => (
+              <Row
+                key={opt.code}
+                icon={locale === opt.code ? "check" : "globe"}
+                title={opt.title}
+                sub={opt.sub}
+                current={locale === opt.code}
+                onClick={() => {
+                  setLocale(opt.code);
+                  setOpen(false);
+                }}
+              />
+            ))}
+          </div>
+        </Sheet>
+      ) : null}
+    </>
   );
 }
 
@@ -190,54 +288,7 @@ export function TabBar({ current }: { current: TabKey }) {
   const cartCount = useShopStore((state) => state.cart.reduce((sum, line) => sum + line.qty, 0));
   const index = Math.max(0, tabs.findIndex((tab) => tab.name === current));
   return (
-    <>
-      <header className="pc-nav">
-        <div className="pc-nav-inner">
-          <button type="button" className="pc-brand" onClick={() => navigate("/")}>
-            VELNORA
-          </button>
-          <nav className="pc-nav-links" aria-label="Main">
-            {tabs.map((tab) => {
-              const label = t(tab.labelKey);
-              const badge = tab.name === "cart" && cartCount > 0 ? (cartCount > 99 ? "99+" : String(cartCount)) : "";
-              return (
-                <button
-                  key={tab.name}
-                  type="button"
-                  className={cx("pc-nav-link", current === tab.name && "active")}
-                  onClick={() => navigate(tab.to)}
-                >
-                  <span>{label}</span>
-                  {badge ? <span className="pc-nav-badge">{badge}</span> : null}
-                </button>
-              );
-            })}
-          </nav>
-          <div className="pc-nav-right">
-            <button
-              type="button"
-              className="pc-nav-icon pressable"
-              aria-label={t("common.search")}
-              onClick={() => {
-                sessionStorage.setItem("velnora-focus-search", "1");
-                navigate("/shop");
-              }}
-            >
-              <Icon name="search" size={17} />
-            </button>
-            <LangToggle />
-            <button
-              type="button"
-              className="pc-nav-icon pressable"
-              aria-label={t("home.notifications")}
-              onClick={() => navigate("/notifications")}
-            >
-              <Icon name="bell" size={17} />
-            </button>
-          </div>
-        </div>
-      </header>
-      <div className="tab-dock">
+    <div className="tab-dock">
       <nav className="glass tabbar" aria-label="Main">
         <span
           className="tab-pill"
@@ -277,7 +328,6 @@ export function TabBar({ current }: { current: TabKey }) {
         }}
       />
     </div>
-    </>
   );
 }
 
@@ -313,13 +363,21 @@ export function Sheet({
   children: ReactNode;
 }) {
   const { t } = useI18n();
+  const [closing, setClosing] = useState(false);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+
+  const triggerClose = () => {
+    if (closing) return;
+    setClosing(true);
+    window.setTimeout(() => closeRef.current(), 230);
+  };
+
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeRef.current();
+      if (event.key === "Escape") triggerClose();
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -329,16 +387,16 @@ export function Sheet({
   }, []);
 
   return createPortal(
-    <div className="scrim" onClick={onClose} role="presentation">
+    <div className={cx("scrim", closing && "is-closing")} onClick={triggerClose} role="presentation">
       <div
-        className="glass sheet"
+        className={cx("glass", "sheet", closing && "is-closing")}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="grabber" />
-        <button type="button" className="sheet-close pressable" aria-label={t("common.close")} onClick={onClose}>
+        <button type="button" className="sheet-close pressable" aria-label={t("common.close")} onClick={triggerClose}>
           <Icon name="x" size={18} />
         </button>
         <div className="sheet-title">{title}</div>

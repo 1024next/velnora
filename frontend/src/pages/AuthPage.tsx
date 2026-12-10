@@ -71,7 +71,7 @@ export function AuthPage() {
   }
 
   return (
-    <Screen tone="quiet" variant="list">
+    <Screen tone="quiet" variant="list" pcWidth="narrow">
       <header className="toolbar notice-toolbar">
         <IconButton name="back" label={t("common.back")} onClick={() => navigate(-1)} />
       </header>

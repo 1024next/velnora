@@ -28,6 +28,31 @@ interface ShopState {
   confirmReceipt: (orderId: string) => Promise<void>;
 }
 
+function readInitialLocale(): Locale {
+  try {
+    const direct = localStorage.getItem("velnora-locale");
+    if (direct === "zh" || direct === "en" || direct === "vi") return direct;
+    const raw = localStorage.getItem("velnora-shop-store");
+    if (raw) {
+      const parsed = JSON.parse(raw) as { state?: { locale?: string } };
+      const saved = parsed?.state?.locale;
+      if (saved === "zh" || saved === "en" || saved === "vi") return saved;
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  return "zh";
+}
+
+function applyHtmlLang(locale: Locale) {
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = locale === "en" ? "en" : locale === "vi" ? "vi" : "zh-CN";
+  }
+}
+
+const initialLocale = readInitialLocale();
+applyHtmlLang(initialLocale);
+
 export const useShopStore = create<ShopState>()(
   persist(
     (set, get) => ({
@@ -38,12 +63,27 @@ export const useShopStore = create<ShopState>()(
       address: null,
       token: "",
       user: null,
-      locale: "zh",
-      setLocale: (locale) => set({ locale }),
+      locale: initialLocale,
+      setLocale: (locale) => {
+        try {
+          localStorage.setItem("velnora-locale", locale);
+        } catch {
+          /* ignore */
+        }
+        applyHtmlLang(locale);
+        set({ locale });
+        void get().refreshCatalog();
+      },
 
       refreshCatalog: async () => {
         try {
-          const res = await fetch("/api/catalog");
+          const locale = get().locale;
+          const res = await fetch("/api/catalog", {
+            headers: {
+              "Accept-Language": locale,
+              "X-Locale": locale,
+            },
+          });
           if (!res.ok) return;
           const data = (await res.json()) as Catalog;
           if (data.shop && Array.isArray(data.products)) {
@@ -217,6 +257,7 @@ export const useShopStore = create<ShopState>()(
     {
       name: "velnora-shop-store",
       partialize: (state) => ({
+        catalog: state.catalog,
         cart: state.cart,
         orders: state.orders,
         favorites: state.favorites,

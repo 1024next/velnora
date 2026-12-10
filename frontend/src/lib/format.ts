@@ -1,7 +1,9 @@
+import { useShopStore } from "../stores/useShopStore";
 import type { OrderStatus } from "../types/shop";
+import { formatPriceByLocale, type Locale } from "./i18n";
 
-export function formatYuan(value: number) {
-  return `¥${value.toLocaleString("zh-CN")}`;
+export function formatYuan(value: number, locale?: Locale) {
+  return formatPriceByLocale(value, locale ?? useShopStore.getState().locale);
 }
 
 export function soldCount(productId: string) {
@@ -17,9 +19,16 @@ export function weekdayIndex(date = new Date()) {
   return day === 0 ? 6 : day - 1;
 }
 
-export function formatMonthDay(iso: string) {
+export function formatMonthDay(iso: string, locale?: Locale) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
+  const loc = locale ?? useShopStore.getState().locale;
+  if (loc === "en") {
+    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+  if (loc === "vi") {
+    return `${date.getDate()}/${date.getMonth() + 1}`;
+  }
   return `${date.getMonth() + 1}月${date.getDate()}日`;
 }
 

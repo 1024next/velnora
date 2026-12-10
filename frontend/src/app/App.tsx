@@ -10,7 +10,7 @@ export function App() {
   const locale = useShopStore((state) => state.locale);
 
   useEffect(() => {
-    document.documentElement.lang = locale === "en" ? "en" : "zh-CN";
+    document.documentElement.lang = locale === "en" ? "en" : locale === "vi" ? "vi" : "zh-CN";
   }, [locale]);
 
   useEffect(() => {

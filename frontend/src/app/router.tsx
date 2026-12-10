@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useEffect, useLayoutEffect } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { AccountPage, AddressPage, FavoritesPage } from "../pages/AccountPage";
 import { AuthPage } from "../pages/AuthPage";
 import { CartPage } from "../pages/CartPage";
@@ -11,18 +11,41 @@ import { ProductPage } from "../pages/ProductPage";
 import { ShopPage } from "../pages/ShopPage";
 import { SupportPage } from "../pages/SupportPage";
 
-function ScrollToTop() {
+const scrollPositions = new Map<string, number>();
+
+function ScrollManager() {
   const { pathname } = useLocation();
+  const navType = useNavigationType();
+
   useEffect(() => {
-    window.scrollTo(0, 0);
+    const onScroll = () => {
+      scrollPositions.set(pathname, window.scrollY);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scrollPositions.set(pathname, window.scrollY);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, [pathname]);
+
+  useLayoutEffect(() => {
+    if (navType === "POP") {
+      const saved = scrollPositions.get(pathname);
+      if (saved !== undefined) {
+        window.scrollTo(0, saved);
+        return;
+      }
+    }
+    window.scrollTo(0, 0);
+  }, [pathname, navType]);
+
   return null;
 }
 
 export function AppRoutes() {
   return (
     <>
-      <ScrollToTop />
+      <ScrollManager />
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/shop" element={<ShopPage />} />

@@ -8,7 +8,7 @@ import { useShopStore } from "../stores/useShopStore";
 
 export function CartPage() {
   const navigate = useNavigate();
-  const { catLabel, productText } = useI18n();
+  const { t, L, unit, catLabel, productText } = useI18n();
   const cart = useShopStore((state) => state.cart);
   const catalog = useShopStore((state) => state.catalog);
   const setQty = useShopStore((state) => state.setQty);
@@ -59,6 +59,7 @@ export function CartPage() {
     <Screen
       tone="scenic"
       variant="list"
+      pcWidth="medium"
       dock={
         <>
           {lines.length > 0 ? (
@@ -78,11 +79,11 @@ export function CartPage() {
                       </svg>
                     ) : null}
                   </span>
-                  <span>全选</span>
+                  <span>{L("全选", "All", "Tất cả")}</span>
                 </button>
                 <div className="cart-checkout-right">
                   <span className="cart-checkout-total">
-                    合计 <b>{formatYuan(selectedTotal)}</b>
+                    {t("cart.total")} <b>{formatYuan(selectedTotal)}</b>
                   </span>
                   <button
                     type="button"
@@ -92,7 +93,7 @@ export function CartPage() {
                       navigate("/checkout", { state: { selectedIds: selectedLines.map((line) => line.productId) } })
                     }
                   >
-                    去结算{selectedCount > 0 ? ` (${selectedCount})` : ""}
+                    {t("cart.checkout")}{selectedCount > 0 ? ` (${selectedCount})` : ""}
                   </button>
                 </div>
               </div>
@@ -102,7 +103,7 @@ export function CartPage() {
         </>
       }
     >
-      <h1 className="large-title">口袋</h1>
+      <h1 className="large-title">{t("cart.title")}</h1>
       <div className={`stack${lines.length > 0 ? " cart-stack" : ""}`}>
         {lines.length > 0 ? (
           <div className="glass panel-list cart-list">
@@ -113,7 +114,7 @@ export function CartPage() {
                   <button
                     type="button"
                     className={`cart-check pressable${checked ? " checked" : ""}`}
-                    aria-label={checked ? "取消选择" : "选择商品"}
+                    aria-label={checked ? L("取消选择", "Deselect", "Bỏ chọn") : L("选择商品", "Select item", "Chọn sản phẩm")}
                     aria-pressed={checked}
                     onClick={() => toggleOne(line.productId)}
                   >
@@ -138,7 +139,7 @@ export function CartPage() {
                     }}
                   >
                     {line.product?.image ? (
-                      <img className="row-thumb" src={line.product.image} alt={line.product.name} loading="lazy" />
+                      <img className="row-thumb" src={line.product.image} alt={productText(line.product, "name")} loading="lazy" />
                     ) : (
                       <span className="row-icon">
                         <Icon name="bag" size={18} />
@@ -146,12 +147,12 @@ export function CartPage() {
                     )}
                     <span className="row-text">
                       <span className="row-title">
-                        {line.product ? productText(line.product, "name") : "这件已下架"}
+                        {line.product ? productText(line.product, "name") : L("这件已下架", "Item unavailable", "Sản phẩm đã ngừng bán")}
                       </span>
                       <span className="row-sub">
                         {line.product
-                          ? `${catLabel(line.product.category)} · ${line.qty} ${line.product.unit}`
-                          : "从口袋里拿掉"}
+                          ? `${catLabel(line.product.category)} · ${line.qty} ${unit(line.product.unit)}`
+                          : L("从口袋里拿掉", "Remove from bag", "Xóa khỏi giỏ")}
                       </span>
                     </span>
                     {line.product ? (
@@ -161,7 +162,7 @@ export function CartPage() {
                   <button
                     type="button"
                     className="cart-item-edit pressable"
-                    aria-label="修改数量"
+                    aria-label={L("修改数量", "Edit quantity", "Đổi số lượng")}
                     onClick={() => setEditing(line.productId)}
                   >
                     <Icon name="chevron" size={14} className="chevron" />
@@ -172,7 +173,7 @@ export function CartPage() {
           </div>
         ) : (
           <button type="button" className="primary pressable flow-button" onClick={() => navigate("/shop")}>
-            去选购
+            {t("common.goShop")}
           </button>
         )}
 
@@ -183,14 +184,16 @@ export function CartPage() {
             onClick={() => addToCart(recommended.id)}
           >
             {recommended.image ? (
-              <img className="row-thumb" src={recommended.image} alt={recommended.name} loading="lazy" />
+              <img className="row-thumb" src={recommended.image} alt={productText(recommended, "name")} loading="lazy" />
             ) : (
               <span className="row-icon">
                 <Icon name={iconFor(recommended.category)} size={22} />
               </span>
             )}
             <span className="row-text">
-              <span className="row-title">顺手配一只{productText(recommended, "name")}</span>
+              <span className="row-title">
+                {L(`顺手配一件 ${productText(recommended, "name")}`, `Add ${productText(recommended, "name")}`, `Thêm ${productText(recommended, "name")}`)}
+              </span>
               <span className="row-sub">
                 {productText(recommended, "summary")} · {formatYuan(recommended.price)}
               </span>
@@ -200,7 +203,7 @@ export function CartPage() {
         ) : null}
       </div>
       {editingLine ? (
-        <Sheet title="调整数量" onClose={() => setEditing(null)}>
+        <Sheet title={L("调整数量", "Edit Quantity", "Điều chỉnh số lượng")} onClose={() => setEditing(null)}>
           <div className="cart-sheet-body">
             <div className="cart-sheet-product">
               {editingLine.product?.image ? (
@@ -216,12 +219,12 @@ export function CartPage() {
               )}
               <div className="cart-sheet-meta">
                 <strong className="cart-sheet-name">
-                  {editingLine.product ? productText(editingLine.product, "name") : "这件已下架"}
+                  {editingLine.product ? productText(editingLine.product, "name") : L("这件已下架", "Item unavailable", "Sản phẩm đã ngừng bán")}
                 </strong>
                 <span className="cart-sheet-sub">
                   {editingLine.product
                     ? `${catLabel(editingLine.product.category)} · ${editingLine.product.spec}`
-                    : "已从目录移除"}
+                    : L("已从目录移除", "Removed from catalog", "Đã gỡ khỏi danh mục")}
                 </span>
                 {editingLine.product ? (
                   <span className="cart-sheet-price">
@@ -233,12 +236,12 @@ export function CartPage() {
 
             {editingLine.product ? (
               <div className="cart-sheet-qty-row">
-                <span className="cart-sheet-qty-label">购买数量</span>
+                <span className="cart-sheet-qty-label">{L("购买数量", "Quantity", "Số lượng")}</span>
                 <div className="cart-sheet-stepper">
                   <button
                     type="button"
                     className="pressable"
-                    aria-label="减少"
+                    aria-label={L("减少", "Decrease", "Giảm")}
                     disabled={editingLine.qty <= 1}
                     onClick={() => setQty(editingLine.productId, editingLine.qty - 1)}
                   >
@@ -248,7 +251,7 @@ export function CartPage() {
                   <button
                     type="button"
                     className="pressable"
-                    aria-label="增加"
+                    aria-label={L("增加", "Increase", "Tăng")}
                     disabled={editingLine.qty >= editingLine.product.stock}
                     onClick={() => setQty(editingLine.productId, editingLine.qty + 1)}
                   >
@@ -267,10 +270,10 @@ export function CartPage() {
                   setEditing(null);
                 }}
               >
-                移出口袋
+                {L("移出口袋", "Remove", "Xóa khỏi giỏ")}
               </button>
               <button type="button" className="cart-sheet-done pressable" onClick={() => setEditing(null)}>
-                完成
+                {L("完成", "Done", "Xong")}
               </button>
             </div>
           </div>

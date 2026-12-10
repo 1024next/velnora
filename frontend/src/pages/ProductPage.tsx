@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { ProductGallery } from "../components/product/ProductGallery";
+import { ProductLightbox } from "../components/product/ProductLightbox";
+import { SmartImage } from "../components/SmartImage";
 import { IconButton, Row, Screen, SectionLabel, Sheet } from "../components/ui";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
@@ -18,7 +20,7 @@ interface ProductReview {
 export function ProductPage() {
   const navigate = useNavigate();
   const { id = "" } = useParams();
-  const { locale, t, catLabel, productText } = useI18n();
+  const { t, L, formatPrice, count, unit, catLabel, productText } = useI18n();
   const products = useShopStore((state) => state.catalog.products);
   const cart = useShopStore((state) => state.cart);
   const token = useShopStore((state) => state.token);
@@ -28,11 +30,9 @@ export function ProductPage() {
   const pair = products.find((item) => item.id === product?.pairsWith);
   const [copied, setCopied] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
-  const [slideIndex, setSlideIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [activeTab, setActiveTab] = useState<"goods" | "reviews" | "detail">("goods");
-  const galleryRef = useRef<HTMLDivElement>(null);
   const reviewsRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 
@@ -97,7 +97,7 @@ export function ProductPage() {
       });
       const data = (await res.json().catch(() => ({}))) as ProductReview & { error?: string };
       if (!res.ok) {
-        setReviewError(data.error || (locale === "en" ? "Could not submit review" : "评价没有提交成功"));
+        setReviewError(data.error || L("评价没有提交成功", "Could not submit review", "Không thể gửi đánh giá"));
         return;
       }
       setReviews((prev) => [data, ...prev]);
@@ -105,7 +105,7 @@ export function ProductPage() {
       setReviewRating(5);
       setReviewOpen(false);
     } catch {
-      setReviewError(locale === "en" ? "Network error, please retry" : "网络不通，请稍后再试");
+      setReviewError(L("网络不通，请稍后再试", "Network error, please retry", "Lỗi mạng, vui lòng thử lại"));
     } finally {
       setReviewPending(false);
     }
@@ -113,24 +113,24 @@ export function ProductPage() {
 
   const reviewButton = (() => {
     if (eligibility === "ok") {
-      return { label: locale === "en" ? "Write a Review" : "写评价", disabled: false, onClick: () => setReviewOpen(true) };
+      return { label: L("写评价", "Write a Review", "Viết đánh giá"), disabled: false, onClick: () => setReviewOpen(true) };
     }
     if (eligibility === "login") {
       return {
-        label: locale === "en" ? "Log in to Review" : "登录后评价",
+        label: L("登录后评价", "Log in to Review", "Đăng nhập để đánh giá"),
         disabled: false,
         onClick: () => navigate("/login", { state: { from: `/product/${id}` } }),
       };
     }
     if (eligibility === "not_received") {
       return {
-        label: locale === "en" ? "Review after receipt" : "确认收货后可评价",
+        label: L("确认收货后可评价", "Review after receipt", "Nhận hàng để đánh giá"),
         disabled: true,
         onClick: () => {},
       };
     }
     return {
-      label: eligibility === null ? (locale === "en" ? "Write a Review" : "写评价") : locale === "en" ? "Buy to Review" : "购买后可评价",
+      label: eligibility === null ? L("写评价", "Write a Review", "Viết đánh giá") : L("购买后可评价", "Buy to Review", "Mua để đánh giá"),
       disabled: eligibility !== null,
       onClick: () => {},
     };
@@ -167,17 +167,6 @@ export function ProductPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => {
-    if (lightboxIndex === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightboxIndex(null);
-      else if (e.key === "ArrowLeft") setLightboxIndex((i) => (i !== null ? Math.max(0, i - 1) : null));
-      else if (e.key === "ArrowRight") setLightboxIndex((i) => (i !== null ? Math.min(gallery.length - 1, i + 1) : null));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lightboxIndex, gallery.length]);
-
   function scrollToSection(tab: "goods" | "reviews" | "detail") {
     setActiveTab(tab);
     if (tab === "goods") {
@@ -195,22 +184,6 @@ export function ProductPage() {
     if (window.history.length > 1) navigate(-1);
     else navigate("/shop");
   };
-
-  function jumpToSlide(idx: number) {
-    const clamped = Math.max(0, Math.min(idx, gallery.length - 1));
-    setSlideIndex(clamped);
-    const el = galleryRef.current;
-    if (el) {
-      el.scrollTo({ left: clamped * el.clientWidth, behavior: "smooth" });
-    }
-  }
-
-  function onGalleryScroll() {
-    const el = galleryRef.current;
-    if (!el || el.clientWidth <= 0) return;
-    const next = Math.round(el.scrollLeft / el.clientWidth);
-    if (next !== slideIndex) setSlideIndex(next);
-  }
 
   function handleAdd() {
     if (!product || !canAdd) return;
@@ -262,9 +235,7 @@ export function ProductPage() {
     product.stock <= 0
       ? t("common.soldOut")
       : justAdded
-        ? locale === "en"
-          ? "Added"
-          : "已加入"
+        ? L("已加入", "Added", "Đã thêm")
         : t("product.addToCart");
 
   return (
@@ -281,7 +252,7 @@ export function ProductPage() {
                 onClick={() => navigate("/support", { state: { product } })}
               >
                 <Icon name="headset" size={19} />
-                <span>{locale === "en" ? "Help" : "客服"}</span>
+                <span>{L("客服", "Help", "Hỗ trợ")}</span>
               </button>
               <div className="pdp-action-group">
                 <button
@@ -298,7 +269,7 @@ export function ProductPage() {
                   disabled={product.stock <= 0}
                   onClick={handleBuyNow}
                 >
-                  {locale === "en" ? "Buy Now" : "立即购买"}
+                  {L("立即购买", "Buy Now", "Mua ngay")}
                 </button>
               </div>
             </div>
@@ -314,9 +285,9 @@ export function ProductPage() {
         <nav className={`pdp-top-tabs${scrolled ? " visible" : ""}`} aria-label="Product sections">
           {(
             [
-              ["goods", locale === "en" ? "Goods" : "商品"],
-              ["reviews", locale === "en" ? "Reviews" : "评价"],
-              ["detail", locale === "en" ? "Details" : "详情"],
+              ["goods", L("商品", "Goods", "Sản phẩm")],
+              ["reviews", L("评价", "Reviews", "Đánh giá")],
+              ["detail", L("详情", "Details", "Chi tiết")],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -334,7 +305,7 @@ export function ProductPage() {
           <button
             type="button"
             className="pdp-top-btn pressable"
-            aria-label={locale === "en" ? "Bag" : "口袋"}
+            aria-label={L("口袋", "Bag", "Giỏ")}
             onClick={() => navigate("/cart")}
           >
             <Icon name="bag" size={17} />
@@ -355,65 +326,7 @@ export function ProductPage() {
 
       <div className="stack pdp-stack">
         <div className="pdp-desktop-top">
-        <div className="pdp-carousel-wrap">
-          <div ref={galleryRef} className="pdp-gallery" onScroll={onGalleryScroll}>
-            {gallery.map((src, idx) => (
-              <div key={src} className="pdp-slide">
-                <img
-                  src={src}
-                  alt={`${productText(product, "name")} ${idx + 1}`}
-                  style={{ cursor: "zoom-in" }}
-                  onClick={() => setLightboxIndex(idx)}
-                />
-              </div>
-            ))}
-          </div>
-
-          {slideIndex > 0 ? (
-            <button
-              type="button"
-              className="pdp-nav-arrow left pressable"
-              aria-label="Previous image"
-              onClick={(e) => {
-                e.stopPropagation();
-                jumpToSlide(slideIndex - 1);
-              }}
-            >
-              <Icon name="back" size={18} />
-            </button>
-          ) : null}
-          {slideIndex < gallery.length - 1 ? (
-            <button
-              type="button"
-              className="pdp-nav-arrow right pressable"
-              aria-label="Next image"
-              onClick={(e) => {
-                e.stopPropagation();
-                jumpToSlide(slideIndex + 1);
-              }}
-            >
-              <Icon name="chevron" size={18} />
-            </button>
-          ) : null}
-
-          {gallery.length > 1 ? (
-            <div className="pdp-dots" role="tablist" aria-label="Product images">
-              {gallery.map((src, idx) => (
-                <button
-                  key={src}
-                  type="button"
-                  aria-label={`Image ${idx + 1}`}
-                  className={`pdp-dot${idx === slideIndex ? " active" : ""}`}
-                  onClick={() => jumpToSlide(idx)}
-                />
-              ))}
-            </div>
-          ) : null}
-
-          <span className="pdp-counter">
-            {slideIndex + 1} / {gallery.length}
-          </span>
-        </div>
+        <ProductGallery images={gallery} alt={productText(product, "name")} onOpenLightbox={setLightboxIndex} />
 
         <div className="pdp-desktop-side">
         <div className="glass pdp-info-card">
@@ -427,17 +340,14 @@ export function ProductPage() {
             </button>
             <span className="pdp-stock-text">
               {product.stock > 0
-                ? `${t("product.stock")} ${product.stock} ${product.unit}`
+                ? `${t("product.stock")} ${product.stock} ${unit(product.unit)}`
                 : t("common.soldOut")}
             </span>
           </div>
 
           <div className="pdp-title-row">
             <h1 className="pdp-title">{productText(product, "name")}</h1>
-            <span className="pdp-price">
-              <small>¥</small>
-              {product.price}
-            </span>
+            <span className="pdp-price">{formatPrice(product.price)}</span>
           </div>
 
           <p className="pdp-summary">
@@ -448,15 +358,15 @@ export function ProductPage() {
           <div className="pdp-service-row">
             <span className="pdp-service-item">
               <Icon name="check" size={13} />
-              {locale === "en" ? "Studio Direct" : "工作室直发"}
+              {L("工作室直发", "Studio Direct", "Gửi từ xưởng")}
             </span>
             <span className="pdp-service-item">
               <Icon name="check" size={13} />
-              {locale === "en" ? "Next-day Ship" : "次日发出"}
+              {L("次日发出", "Next-day Ship", "Giao hôm sau")}
             </span>
             <span className="pdp-service-item">
               <Icon name="check" size={13} />
-              {locale === "en" ? "Safe Packaging" : "破损包赔"}
+              {L("破损包赔", "Safe Packaging", "Đổi trả nếu vỡ")}
             </span>
           </div>
         </div>
@@ -474,7 +384,7 @@ export function ProductPage() {
               image={pair.image}
               title={`${t("product.pairsWith")} · ${productText(pair, "name")}`}
               sub={productText(pair, "summary")}
-              value={`¥${pair.price}`}
+              value={formatPrice(pair.price)}
               chevron
               onClick={() => navigate(`/product/${pair.id}`)}
             />
@@ -485,11 +395,11 @@ export function ProductPage() {
           <button
             type="button"
             className="pdp-service-btn glass pressable"
-            style={{ padding: "0 16px", height: 46, borderRadius: "var(--radius-capsule)", flexDirection: "row", gap: 6 }}
+            style={{ height: 46, borderRadius: "var(--radius-capsule)", flexDirection: "row", gap: 6 }}
             onClick={() => navigate("/support", { state: { product } })}
           >
             <Icon name="headset" size={18} />
-            <span>{locale === "en" ? "Help" : "客服"}</span>
+            <span>{L("客服", "Help", "Hỗ trợ")}</span>
           </button>
           <button
             type="button"
@@ -507,20 +417,20 @@ export function ProductPage() {
             disabled={product.stock <= 0}
             onClick={handleBuyNow}
           >
-            {locale === "en" ? "Buy Now" : "立即购买"}
+            {L("立即购买", "Buy Now", "Mua ngay")}
           </button>
         </div>
         </div>
         </div>
 
         <div ref={reviewsRef}>
-          <SectionLabel>{locale === "en" ? "Reviews" : "商品评价"}</SectionLabel>
+          <SectionLabel>{L("商品评价", "Reviews", "Đánh giá sản phẩm")}</SectionLabel>
           <div className="glass review-card">
             <div className="review-head">
               <div className="review-score">
                 <Icon name="star" size={16} className="star-icon" />
                 <span>{avgRating}</span>
-                <small>{locale === "en" ? `${reviews.length} reviews` : `共 ${reviews.length} 条评价`}</small>
+                <small>{count(reviews.length, "review")}</small>
               </div>
               <button
                 type="button"
@@ -549,42 +459,53 @@ export function ProductPage() {
         </div>
 
         <div ref={detailRef}>
-          <SectionLabel>{locale === "en" ? "Product Details" : "商品详情"}</SectionLabel>
+          <SectionLabel>{L("商品详情", "Product Details", "Chi tiết sản phẩm")}</SectionLabel>
           <div className="glass pdp-detail-card">
             <div className="pdp-detail-block">
-              <h3>{locale === "en" ? "About this piece" : "设计说明"}</h3>
+              <h3>{L("设计说明", "About this piece", "Giới thiệu sản phẩm")}</h3>
               <p>
-                {locale === "en"
-                  ? `${productText(product, "name")} is part of the ${productText(product, "series")} crafted in ${product.origin}. ${productText(product, "summary")}. ${productText(product, "note")}.`
-                  : `${product.name}属于${product.series}，产自${product.origin}。${product.summary}，${product.note}。适合日常居家、书房或客厅空间使用。`}
+                {L(
+                  `${product.name}属于${product.series}，产自${product.origin}。${product.summary}，${product.note}。适合日常居家、书房或客厅空间使用。`,
+                  `${productText(product, "name")} is part of the ${productText(product, "series")} crafted in ${product.origin}. ${productText(product, "summary")}. ${productText(product, "note")}.`,
+                  `${productText(product, "name")} thuộc bộ sưu tập ${productText(product, "series")}, chế tác tại ${product.origin}. ${productText(product, "summary")}. ${productText(product, "note")}.`,
+                )}
               </p>
             </div>
             <div className="pdp-detail-block">
-              <h3>{locale === "en" ? "Care & Usage" : "使用与养护"}</h3>
+              <h3>{L("使用与养护", "Care & Usage", "Hướng dẫn sử dụng & bảo quản")}</h3>
               <p>
                 {product.category === "incense"
-                  ? locale === "en"
-                    ? "Light the tip until it glows, gently fan out the flame, and place on a heat-resistant holder in a ventilated space."
-                    : "点燃顶端待明火熄灭后置于耐热香插上，建议在通风处使用，避免风口直吹。"
+                  ? L(
+                      "点燃顶端待明火熄灭后置于耐热香插上，建议在通风处使用，避免风口直吹。",
+                      "Light the tip until it glows, gently fan out the flame, and place on a heat-resistant holder in a ventilated space.",
+                      "Đốt đầu nhang cho đến khi cháy đỏ, quạt nhẹ tắt lửa rồi đặt lên đế chịu nhiệt ở nơi thoáng gió.",
+                    )
                   : product.category === "candle"
-                    ? locale === "en"
-                      ? "Trim the wick to 5mm before each burn and allow the wax pool to reach the edge on the first lighting."
-                      : "每次点燃前建议修剪烛芯至 5mm，首次燃烧至表面蜡液融平可减少挂壁。"
+                    ? L(
+                        "每次点燃前建议修剪烛芯至 5mm，首次燃烧至表面蜡液融平可减少挂壁。",
+                        "Trim the wick to 5mm before each burn and allow the wax pool to reach the edge on the first lighting.",
+                        "Cắt bấc còn 5mm trước khi đốt và để sáp tan đều bề mặt ở lần đốt đầu tiên.",
+                      )
                     : product.category === "vessel"
-                      ? locale === "en"
-                        ? "Hand wash with mild soap and warm water. Dry naturally with a soft cloth."
-                        : "建议用温水与中性洗剂轻柔手洗，避免钢丝球擦拭，洗后自然晾干。"
-                      : locale === "en"
-                        ? "Gentle machine wash cold or hand wash. Hang dry in shade to preserve natural fibers."
-                        : "建议冷水轻柔手洗或套袋机洗，阴凉处自然悬挂晾干以保持织物手感。"}
+                      ? L(
+                          "建议用温水与中性洗剂轻柔手洗，避免钢丝球擦拭，洗后自然晾干。",
+                          "Hand wash with mild soap and warm water. Dry naturally with a soft cloth.",
+                          "Rửa nhẹ bằng nước ấm và xà phòng dịu nhẹ, tránh dùng cọ kim loại và để khô tự nhiên.",
+                        )
+                      : L(
+                          "建议冷水轻柔手洗或套袋机洗，阴凉处自然悬挂晾干以保持织物手感。",
+                          "Gentle machine wash cold or hand wash. Hang dry in shade to preserve natural fibers.",
+                          "Giặt tay nhẹ với nước lạnh hoặc giặt máy chế độ nhẹ, phơi trong bóng râm để giữ độ mềm của vải.",
+                        )}
               </p>
             </div>
             {gallery[1] ? (
-              <img
+              <SmartImage
                 className="pdp-detail-img"
                 src={gallery[1]}
                 alt={`${productText(product, "name")} detail`}
-                loading="lazy"
+                width={800}
+                height={600}
                 style={{ cursor: "zoom-in" }}
                 onClick={() => setLightboxIndex(1)}
               />
@@ -594,7 +515,7 @@ export function ProductPage() {
       </div>
 
       {reviewOpen ? (
-        <Sheet title={locale === "en" ? "Write a Review" : "发表评价"} onClose={() => setReviewOpen(false)}>
+        <Sheet title={L("发表评价", "Write a Review", "Viết đánh giá")} onClose={() => setReviewOpen(false)}>
           <form
             className="review-form"
             onSubmit={(e) => {
@@ -619,7 +540,7 @@ export function ProductPage() {
               className="review-textarea"
               value={reviewText}
               onChange={(e) => setReviewText(e.target.value)}
-              placeholder={locale === "en" ? "Share your thoughts on this product..." : "写下你的使用体验与感受..."}
+              placeholder={L("写下你的使用体验与感受...", "Share your thoughts on this product...", "Chia sẻ trải nghiệm của bạn về sản phẩm...")}
             />
             {reviewError ? <p className="form-error">{reviewError}</p> : null}
             <button
@@ -628,12 +549,8 @@ export function ProductPage() {
               disabled={reviewPending || !reviewText.trim()}
             >
               {reviewPending
-                ? locale === "en"
-                  ? "Submitting..."
-                  : "正在提交..."
-                : locale === "en"
-                  ? "Submit Review"
-                  : "提交评价"}
+                ? L("正在提交...", "Submitting...", "Đang gửi...")
+                : L("提交评价", "Submit Review", "Gửi đánh giá")}
             </button>
           </form>
         </Sheet>
@@ -647,66 +564,13 @@ export function ProductPage() {
         </Sheet>
       ) : null}
 
-      {lightboxIndex !== null
-        ? createPortal(
-            <div
-              className="pdp-lightbox"
-              role="dialog"
-              aria-modal="true"
-              aria-label={productText(product, "name")}
-              onClick={() => setLightboxIndex(null)}
-            >
-              <div className="pdp-lightbox-top" onClick={(e) => e.stopPropagation()}>
-                <span className="pdp-lightbox-count">
-                  {lightboxIndex + 1} / {gallery.length}
-                </span>
-                <button
-                  type="button"
-                  className="pdp-lightbox-close pressable"
-                  aria-label={t("common.close")}
-                  onClick={() => setLightboxIndex(null)}
-                >
-                  <Icon name="x" size={20} />
-                </button>
-              </div>
-              <div className="pdp-lightbox-stage">
-                {lightboxIndex > 0 ? (
-                  <button
-                    type="button"
-                    className="pdp-lightbox-nav left pressable"
-                    aria-label="Previous image"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setLightboxIndex((i) => (i !== null ? Math.max(0, i - 1) : 0));
-                    }}
-                  >
-                    <Icon name="back" size={18} />
-                  </button>
-                ) : null}
-                <img
-                  className="pdp-lightbox-img"
-                  src={gallery[lightboxIndex]}
-                  alt={`${productText(product, "name")} ${lightboxIndex + 1}`}
-                  onClick={(e) => e.stopPropagation()}
-                />
-                {lightboxIndex < gallery.length - 1 ? (
-                  <button
-                    type="button"
-                    className="pdp-lightbox-nav right pressable"
-                    aria-label="Next image"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setLightboxIndex((i) => (i !== null ? Math.min(gallery.length - 1, i + 1) : 0));
-                    }}
-                  >
-                    <Icon name="chevron" size={18} />
-                  </button>
-                ) : null}
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+      <ProductLightbox
+        images={gallery}
+        alt={productText(product, "name")}
+        index={lightboxIndex}
+        onChange={setLightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+      />
     </Screen>
   );
 }

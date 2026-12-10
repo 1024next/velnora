@@ -7,7 +7,7 @@ import { useShopStore } from "../stores/useShopStore";
 
 export function CheckoutPage() {
   const navigate = useNavigate();
-  const { productText } = useI18n();
+  const { t, productText, count, unit, L } = useI18n();
   const location = useLocation();
   const selectedIds = (location.state as { selectedIds?: string[] } | null)?.selectedIds;
   const cart = useShopStore((state) => state.cart);
@@ -30,15 +30,15 @@ export function CheckoutPage() {
     .map((line) => ({ ...line, product: catalog.products.find((product) => product.id === line.productId) }))
     .filter((line) => line.product);
   const total = lines.reduce((sum, line) => sum + (line.product?.price ?? 0) * line.qty, 0);
-  const count = lines.reduce((sum, line) => sum + line.qty, 0);
+  const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
 
   async function submit() {
     if (!name.trim() || !place.trim() || phone.replace(/\D/g, "").length < 6) {
-      setError("请填写收件人、手机和地址");
+      setError(t("checkout.errMissing"));
       return;
     }
     if (lines.length === 0) {
-      setError("口袋是空的");
+      setError(t("checkout.errEmpty"));
       return;
     }
     setPending(true);
@@ -57,7 +57,9 @@ export function CheckoutPage() {
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "";
       setError(
-        message.includes("fetch") || message.includes("Network") ? "服务暂时连不上，订单还在口袋里" : message || "订单没有提交",
+        message.includes("fetch") || message.includes("Network")
+          ? L("服务暂时连不上，订单还在口袋里", "Connection error — your bag is still saved", "Lỗi kết nối — giỏ hàng của bạn vẫn được giữ")
+          : message || L("订单没有提交", "Could not submit order", "Không thể gửi đơn hàng"),
       );
     } finally {
       setPending(false);
@@ -68,13 +70,14 @@ export function CheckoutPage() {
     <Screen
       tone="quiet"
       variant="list"
+      pcWidth="medium"
       dock={
-        <div className="pdp-dock">
+        <div className="checkout-dock">
           <div className="glass cart-checkout-bar">
             <div className="checkout-bar-left">
-              <span className="checkout-bar-count">共 {count} 件</span>
+              <span className="checkout-bar-count">{count(itemCount, "item")}</span>
               <span className="cart-checkout-total">
-                实付 <b>{formatYuan(total)}</b>
+                {L("实付", "Total", "Thanh toán")} <b>{formatYuan(total)}</b>
               </span>
             </div>
             {token ? (
@@ -84,7 +87,7 @@ export function CheckoutPage() {
                 className="cart-checkout-btn pressable"
                 disabled={pending || lines.length === 0}
               >
-                {pending ? "正在提交" : "提交订单"}
+                {pending ? t("checkout.submitting") : t("checkout.submit")}
               </button>
             ) : (
               <button
@@ -92,7 +95,7 @@ export function CheckoutPage() {
                 className="cart-checkout-btn pressable"
                 onClick={() => navigate("/login", { state: { from: "/checkout" } })}
               >
-                登录后下单
+                {L("登录后下单", "Sign in to Order", "Đăng nhập để đặt")}
               </button>
             )}
           </div>
@@ -101,8 +104,8 @@ export function CheckoutPage() {
     >
       <header className="toolbar notice-toolbar">
         <div className="notice-toolbar-left">
-          <IconButton name="back" label="返回口袋" onClick={() => navigate("/cart")} />
-          <h1 className="notice-title">确认订单</h1>
+          <IconButton name="back" label={t("common.back")} onClick={() => navigate("/cart")} />
+          <h1 className="notice-title">{t("checkout.title")}</h1>
         </div>
       </header>
 
@@ -115,17 +118,17 @@ export function CheckoutPage() {
         }}
       >
         <div>
-          <SectionLabel>收货信息</SectionLabel>
+          <SectionLabel>{L("收货信息", "Shipping Info", "Thông tin nhận hàng")}</SectionLabel>
           <div className="glass panel-list">
-            <Field label="收件人" value={name} onChange={setName} placeholder="姓名" />
-            <Field label="手机" value={phone} onChange={setPhone} placeholder="11 位手机" inputMode="tel" />
-            <Field label="地址" value={place} onChange={setPlace} placeholder="街道和门牌" />
-            <Field label="备注" value={note} onChange={setNote} placeholder="选填" />
+            <Field label={t("checkout.recipient")} value={name} onChange={setName} placeholder={L("姓名", "Full name", "Họ và tên")} />
+            <Field label={t("checkout.phone")} value={phone} onChange={setPhone} placeholder={L("手机号", "Phone number", "Số điện thoại")} inputMode="tel" />
+            <Field label={t("checkout.address")} value={place} onChange={setPlace} placeholder={L("街道和门牌", "Street & house number", "Số nhà, tên đường")} />
+            <Field label={t("checkout.note")} value={note} onChange={setNote} placeholder={t("checkout.notePlaceholder")} />
           </div>
         </div>
 
         <div>
-          <SectionLabel>商品清单</SectionLabel>
+          <SectionLabel>{L("商品清单", "Order Items", "Danh sách sản phẩm")}</SectionLabel>
           {lines.length > 0 ? (
             <div className="glass panel-list cart-list">
               {lines.map((line) => (
@@ -133,23 +136,31 @@ export function CheckoutPage() {
                   key={line.productId}
                   image={line.product?.image}
                   title={line.product ? productText(line.product, "name") : ""}
-                  sub={`${line.qty} ${line.product?.unit ?? ""}`}
+                  sub={`${line.qty} ${unit(line.product?.unit ?? "")}`}
                   value={formatYuan((line.product?.price ?? 0) * line.qty)}
                 />
               ))}
             </div>
           ) : (
-            <p className="note">口袋是空的。</p>
+            <p className="note">{t("cart.empty")}</p>
           )}
         </div>
 
         <div className="glass panel-list">
-          <Row title="商品总价" value={formatYuan(total)} />
-          <Row title="配送方式" value="免运费" />
-          <Row title="发货说明" value={catalog.shop.shipNote} />
+          <Row title={L("商品总价", "Subtotal", "Tạm tính")} value={formatYuan(total)} />
+          <Row title={L("配送方式", "Shipping", "Vận chuyển")} value={L("免运费", "Free Shipping", "Miễn phí")} />
+          <Row title={L("发货说明", "Fulfillment", "Giao hàng")} value={L(catalog.shop.shipNote, "Ships within 24–48h globally", "Gửi hàng toàn cầu trong 24–48 giờ")} />
         </div>
 
-        {!token ? <p className="note">下单需要先登录账号，登录后口袋里的商品会保留。</p> : null}
+        {!token ? (
+          <p className="note">
+            {L(
+              "下单需要先登录账号，登录后口袋里的商品会保留。",
+              "Please sign in to place your order. Items in your bag will be kept.",
+              "Vui lòng đăng nhập để đặt hàng. Giỏ hàng của bạn sẽ được giữ nguyên.",
+            )}
+          </p>
+        ) : null}
         {error ? <p className="form-error">{error}</p> : null}
       </form>
     </Screen>

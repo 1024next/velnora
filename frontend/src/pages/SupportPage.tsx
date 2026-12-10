@@ -38,7 +38,7 @@ function nowTime() {
 export function SupportPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { locale, t, productText } = useI18n();
+  const { locale, t, L, formatPrice, productText } = useI18n();
   const token = useShopStore((state) => state.token);
   const product = (location.state as { product?: Product } | null)?.product;
   const sessionId = useRef(getGuestSessionId());
@@ -46,10 +46,11 @@ export function SupportPage() {
   const welcomeMsg: ChatMessage = {
     id: "welcome",
     role: "agent",
-    text:
-      locale === "en"
-        ? "Hi! Welcome to Velnora Studio Support. How can I help you today?"
-        : "你好，欢迎来到 Velnora 工作室客服。请问有什么可以帮到你？",
+    text: L(
+      "你好，欢迎来到 Velnora 工作室客服。请问有什么可以帮到你？",
+      "Hi! Welcome to Velnora Studio Support. How can I help you today?",
+      "Xin chào! Chào mừng đến với hỗ trợ Velnora. Chúng tôi có thể giúp gì cho bạn?",
+    ),
     time: nowTime(),
   };
 
@@ -85,9 +86,11 @@ export function SupportPage() {
   }, [token, locale]);
 
   const quickQuestions =
-    locale === "en"
-      ? ["When will my order ship?", "Return & exchange policy", "Gift wrapping options", "Studio hours"]
-      : ["什么时候发货？", "退换货怎么处理？", "支持礼盒包装吗？", "线下门店营业时间"];
+    locale === "vi"
+      ? ["Khi nào đơn hàng được gửi?", "Chính sách đổi trả", "Có gói quà không?", "Giờ mở cửa xưởng"]
+      : locale === "en"
+        ? ["When will my order ship?", "Return & exchange policy", "Gift wrapping options", "Studio hours"]
+        : ["什么时候发货？", "退换货怎么处理？", "支持礼盒包装吗？", "线下门店营业时间"];
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -123,6 +126,7 @@ export function SupportPage() {
     <Screen
       tone="quiet"
       variant="list"
+      pcWidth="narrow"
       dock={
         <form
           className="support-dock"
@@ -135,12 +139,12 @@ export function SupportPage() {
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={locale === "en" ? "Type a message..." : "输入你想咨询的问题..."}
+              placeholder={L("输入你想咨询的问题...", "Type a message...", "Nhập câu hỏi của bạn...")}
             />
             <button
               type="submit"
               className="support-send-btn pressable"
-              aria-label={locale === "en" ? "Send" : "发送"}
+              aria-label={L("发送", "Send", "Gửi")}
               disabled={!input.trim()}
             >
               <Icon name="send" size={16} />
@@ -152,10 +156,10 @@ export function SupportPage() {
       <header className="toolbar" style={{ marginBottom: 12 }}>
         <IconButton name="back" label={t("common.back")} onClick={() => navigate(-1)} />
         <div className="support-head-title">
-          <strong>{locale === "en" ? "Studio Support" : "在线客服"}</strong>
+          <strong>{L("在线客服", "Studio Support", "Hỗ trợ trực tuyến")}</strong>
           <span>
             <i className="support-online-dot" />
-            {locale === "en" ? "Online" : "在线"}
+            {L("在线", "Online", "Trực tuyến")}
           </span>
         </div>
         <span style={{ width: 44 }} />
@@ -169,9 +173,9 @@ export function SupportPage() {
         >
           {product.image ? <img src={product.image} alt={productText(product, "name")} /> : null}
           <div className="support-product-meta">
-            <span className="support-product-tag">{locale === "en" ? "Inquiring about" : "当前咨询商品"}</span>
+            <span className="support-product-tag">{L("当前咨询商品", "Inquiring about", "Sản phẩm đang hỏi")}</span>
             <strong>{productText(product, "name")}</strong>
-            <span>¥{product.price}</span>
+            <span>{formatPrice(product.price)}</span>
           </div>
           <Icon name="chevron" size={15} className="chevron" />
         </button>
