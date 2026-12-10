@@ -7,6 +7,7 @@ import { BackToTop, IconButton, LangToggle, Pill, Row, Screen, Sheet, TabBar } f
 import { soldCount } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { resolveAbsoluteUrl, resolveSiteOrigin, usePageSeo } from "../lib/seo";
+import { rememberProducts } from "../lib/productCache";
 import { useShopStore } from "../stores/useShopStore";
 import type { Category, Product } from "../types/shop";
 
@@ -83,6 +84,10 @@ export function HomePage() {
   }, [L, catalog.shop, featured, locale]);
 
   usePageSeo(homeSeo);
+
+  useEffect(() => {
+    rememberProducts(products);
+  }, [products]);
 
   const featuredSlides = useMemo(() => {
     return products.filter((product) => product.featured).slice(0, 5);

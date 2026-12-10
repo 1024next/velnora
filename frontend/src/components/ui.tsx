@@ -352,17 +352,19 @@ export function TabBar({ current }: { current: TabKey }) {
           );
         })}
       </nav>
-      {current !== "shop" ? (
-        <IconButton
-          large
-          name="search"
-          label={t("common.search")}
-          onClick={() => {
-            sessionStorage.setItem("velnora-focus-search", "1");
-            navigate("/shop");
-          }}
-        />
-      ) : null}
+      <IconButton
+        large
+        name="search"
+        label={t("common.search")}
+        onClick={() => {
+          if (current === "shop") {
+            window.dispatchEvent(new Event("velnora-focus-shop-search"));
+            return;
+          }
+          sessionStorage.setItem("velnora-focus-search", "1");
+          navigate("/shop");
+        }}
+      />
     </div>
   );
 }

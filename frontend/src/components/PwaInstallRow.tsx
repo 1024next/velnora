@@ -45,13 +45,10 @@ export function PwaInstallRow() {
 
   return (
     <>
-      <button type="button" className="glass single pressable" onClick={() => void install()} disabled={installed}>
-        <span className="row-icon"><Icon name={installed ? "check" : "sparkles"} size={20} /></span>
-        <span className="row-text">
-          <span className="row-title">{installed ? L("已安装 Velnora", "Velnora is installed", "Đã cài Velnora") : L("安装 Velnora", "Install Velnora", "Cài đặt Velnora")}</span>
-          <span className="row-sub">{installed ? L("从主屏幕快速打开", "Open it from your home screen", "Mở nhanh từ màn hình chính") : L("添加到主屏幕，像应用一样打开", "Add to your home screen", "Thêm vào màn hình chính")}</span>
-        </span>
-        {!installed ? <Icon name="chevron" size={15} className="chevron" /> : null}
+      <button type="button" className="glass account-link pressable" onClick={() => void install()} disabled={installed}>
+        <Icon name={installed ? "check" : "sparkles"} size={18} />
+        <span>{installed ? L("已安装 Velnora", "Velnora is installed", "Đã cài Velnora") : L("安装 Velnora", "Install Velnora", "Cài đặt Velnora")}</span>
+        {!installed ? <Icon name="chevron" size={14} className="chevron" /> : null}
       </button>
       {helpOpen ? (
         <Sheet title={L("安装 Velnora", "Install Velnora", "Cài đặt Velnora")} onClose={() => setHelpOpen(false)}>

@@ -8,6 +8,7 @@ import { BackToTop, IconButton, LoadingMark, Row, Screen, SectionLabel, Sheet } 
 import { reviewApi } from "../api";
 import { useI18n } from "../lib/i18n";
 import { resolveAbsoluteUrl, resolveSiteOrigin, usePageSeo } from "../lib/seo";
+import { rememberedProduct } from "../lib/productCache";
 import { useShopStore } from "../stores/useShopStore";
 import type { Review } from "../types/shop";
 
@@ -22,20 +23,21 @@ export function ProductPage() {
   const addToCart = useShopStore((state) => state.addToCart);
   const ensureProduct = useShopStore((state) => state.ensureProduct);
 
-  const product = products.find((item) => item.id === id);
-  const [fetchingProduct, setFetchingProduct] = useState(false);
+  const storedProduct = products.find((item) => item.id === id);
+  const product = storedProduct ?? rememberedProduct(id);
+  const [lookupSettled, setLookupSettled] = useState(false);
 
   useEffect(() => {
-    if (!id || product) return;
+    if (!id || storedProduct) return;
     let active = true;
-    setFetchingProduct(true);
+    setLookupSettled(false);
     void ensureProduct(id).finally(() => {
-      if (active) setFetchingProduct(false);
+      if (active) setLookupSettled(true);
     });
     return () => {
       active = false;
     };
-  }, [ensureProduct, id, product]);
+  }, [ensureProduct, id, storedProduct]);
   const pair = products.find((item) => item.id === product?.pairsWith);
   const [copied, setCopied] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
@@ -322,13 +324,14 @@ export function ProductPage() {
   }
 
   if (!product) {
+    if (!lookupSettled) return null;
     return (
       <Screen tone="quiet" variant="list">
         <header className="toolbar">
           <IconButton name="back" label={t("common.back")} onClick={goBack} />
         </header>
-        <h1 className="large-title">{fetchingProduct ? L("加载中…", "Loading…", "Đang tải…") : t("product.notFound")}</h1>
-        {!fetchingProduct ? <p className="note">{t("product.notFoundDesc")}</p> : null}
+        <h1 className="large-title">{t("product.notFound")}</h1>
+        <p className="note">{t("product.notFoundDesc")}</p>
       </Screen>
     );
   }
@@ -380,6 +383,15 @@ export function ProductPage() {
                 </button>
               </div>
             </div>
+            <IconButton
+              large
+              name="search"
+              label={t("common.search")}
+              onClick={() => {
+                sessionStorage.setItem("velnora-focus-search", "1");
+                navigate("/shop");
+              }}
+            />
           </div>
         )
       }

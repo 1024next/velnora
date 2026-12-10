@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 import { Icon } from "../components/Icon";
-import { Field, Figure, IconButton, PrimaryDock, Row, Screen, Sheet, TabBar } from "../components/ui";
+import { VelnoraMark } from "../components/Logo";
+import { Field, IconButton, PrimaryDock, Row, Screen, Sheet, TabBar } from "../components/ui";
 import { formatYuan, iconFor } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
@@ -20,7 +21,6 @@ export function AccountPage() {
   const navigate = useNavigate();
   const { locale, setLocale, t, L } = useI18n();
   const orders = useShopStore((state) => state.orders);
-  const address = useShopStore((state) => state.address);
   const catalog = useShopStore((state) => state.catalog);
   const user = useShopStore((state) => state.user);
   const logout = useShopStore((state) => state.logout);
@@ -31,101 +31,72 @@ export function AccountPage() {
   const pending = orders.filter((order) => order.status === "pending");
   const done = orders.filter((order) => order.status === "done" || order.status === "shipped");
   const nextOrder = pending[0];
-  const orderUnit = t("common.ordersUnit") || undefined;
+  const languageValue = locale === "zh" ? "中文" : locale === "en" ? "EN" : "VI";
 
   return (
     <Screen tone="quiet" variant="list" pcWidth="medium" dock={<TabBar current="account" />}>
-      <h1 className="large-title page-title-compact">{t("account.title")}</h1>
-      <div className="stack">
-        {user ? (
-          <button
-            type="button"
-            className="glass single pressable"
-            onClick={() => setAccountSheet(true)}
-          >
-            <span className="row-icon">
-              <Icon name="person" size={22} />
-            </span>
-            <span className="row-text">
-              <span className="row-title">{user.nickname}</span>
-              <span className="row-sub">{maskPhone(user.phone)}</span>
-            </span>
-            <Icon name="chevron" size={16} className="chevron" />
+      <div className="account-page">
+        <button
+          type="button"
+          className="glass account-profile pressable"
+          onClick={() => (user ? setAccountSheet(true) : navigate("/login", { state: { from: "/account" } }))}
+        >
+          <VelnoraMark size={36} />
+          <span className="account-profile-copy">
+            <span className="account-profile-title">{user ? user.nickname : t("account.loginTitle")}</span>
+            {user ? <span className="account-profile-meta">{maskPhone(user.phone)}</span> : null}
+          </span>
+          <Icon name="chevron" size={16} className="chevron" />
+        </button>
+        <div className="account-stats">
+          <button type="button" className="glass account-stat pressable" onClick={() => navigate("/orders")}>
+            <span className="account-stat-num">{pending.length}</span>
+            <span className="account-stat-label">{t("account.pending")}</span>
           </button>
-        ) : (
-          <button
-            type="button"
-            className="glass single pressable"
-            onClick={() => navigate("/login", { state: { from: "/account" } })}
-          >
-            <span className="row-icon">
-              <Icon name="person" size={22} />
-            </span>
-            <span className="row-text">
-              <span className="row-title">{t("account.loginTitle")}</span>
-              <span className="row-sub">{t("account.loginSub")}</span>
-            </span>
-            <Icon name="chevron" size={16} className="chevron" />
+          <button type="button" className="glass account-stat pressable" onClick={() => navigate("/orders")}>
+            <span className="account-stat-num">{done.length}</span>
+            <span className="account-stat-label">{t("account.shipped")}</span>
           </button>
-        )}
+        </div>
         {nextOrder ? (
-          <button type="button" className="glass single pressable" onClick={() => navigate(`/order/${nextOrder.id}`)}>
-            <span className="row-icon">
-              <Icon name="package" size={22} />
-            </span>
-            <span className="row-text">
-              <span className="row-title">{t("account.pendingBanner")}</span>
-              <span className="row-sub">{t("account.orderNo", { id: nextOrder.id })}</span>
-            </span>
-            <Icon name="chevron" size={16} className="chevron" />
+          <button type="button" className="glass account-link pressable" onClick={() => navigate(`/order/${nextOrder.id}`)}>
+            <Icon name="package" size={18} />
+            <span>{t("account.pending")}</span>
+            <em>{nextOrder.id}</em>
+            <Icon name="chevron" size={14} className="chevron" />
           </button>
         ) : null}
-        <div className="tiles">
-          <div className="glass tile">
-            <div className="label">{t("account.pending")}</div>
-            <Figure value={pending.length} unit={orderUnit} size="tile" />
-            <p className="note">{t("account.pendingDesc")}</p>
-          </div>
-          <div className="glass tile">
-            <div className="label">{t("account.shipped")}</div>
-            <Figure value={done.length} unit={orderUnit} size="tile" />
-            <p className="note">{t("account.shippedDesc")}</p>
-          </div>
-        </div>
         <PwaInstallRow />
-        <div className="glass panel-list">
+        <div className="glass panel-list account-menu">
           <Row
             icon="package"
             title={t("account.myOrders")}
-            sub={orders.length ? t("account.ordersCount", { n: orders.length }) : t("account.noOrders")}
+            value={orders.length > 0 ? String(orders.length) : undefined}
             chevron
             onClick={() => navigate("/orders")}
           />
           <Row
             icon="mapPin"
             title={t("account.address")}
-            sub={address ? address.address : t("account.addAddress")}
             chevron
             onClick={() => navigate("/address")}
           />
           <Row
             icon="globe"
             title={t("account.language")}
-            sub={t("account.languageDesc")}
+            value={languageValue}
             chevron
             onClick={() => setLangSheet(true)}
           />
           <Row
             icon="store"
             title={t("account.storeInfo")}
-            sub={`${catalog.shop.place} · ${catalog.shop.hours}`}
             chevron
             onClick={() => setStudio(true)}
           />
           <Row
             icon="package"
             title={L("配送与售后", "Shipping & Returns", "Vận chuyển & hậu mãi")}
-            sub={L("配送说明、退换与问题处理", "Delivery, returns, and issue resolution", "Vận chuyển, đổi trả và xử lý sự cố")}
             chevron
             onClick={() => navigate("/service-policy")}
           />

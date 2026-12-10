@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigationType } from "react-r
 import { useI18n } from "../lib/i18n";
 import { usePageSeo } from "../lib/seo";
 import { HomePage } from "../pages/HomePage";
+import { ProductPage } from "../pages/ProductPage";
 
 const loadAccountPage = () => import("../pages/AccountPage");
 const loadAuthPage = () => import("../pages/AuthPage");
@@ -48,12 +49,13 @@ const CheckoutPage = lazy(() => loadCheckoutPage().then((m) => ({ default: m.Che
 const NotificationsPage = lazy(() => loadNotificationsPage().then((m) => ({ default: m.NotificationsPage })));
 const OrderDetailPage = lazy(() => loadOrdersPage().then((m) => ({ default: m.OrderDetailPage })));
 const OrdersPage = lazy(() => loadOrdersPage().then((m) => ({ default: m.OrdersPage })));
-const ProductPage = lazy(() => loadProductPage().then((m) => ({ default: m.ProductPage })));
 const ShopPage = lazy(() => loadShopPage().then((m) => ({ default: m.ShopPage })));
 const SupportPage = lazy(() => loadSupportPage().then((m) => ({ default: m.SupportPage })));
 const ServicePolicyPage = lazy(() => loadServicePolicyPage().then((m) => ({ default: m.ServicePolicyPage })));
 
 const scrollPositions = new Map<string, number>();
+let trackedPathname = window.location.pathname;
+let suppressScrollSave = false;
 
 if ("scrollRestoration" in window.history) {
   window.history.scrollRestoration = "manual";
@@ -63,44 +65,45 @@ function ScrollManager() {
   const { pathname } = useLocation();
   const navType = useNavigationType();
 
+  // Snapshot while the previous page is still on screen. After commit, a shorter
+  // page clamps scrollY to 0 and the scroll listener would otherwise overwrite it.
+  if (pathname !== trackedPathname) {
+    scrollPositions.set(trackedPathname, window.scrollY);
+    suppressScrollSave = true;
+    trackedPathname = pathname;
+  }
+
   useEffect(() => {
     const onScroll = () => {
+      if (suppressScrollSave) return;
       scrollPositions.set(pathname, window.scrollY);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      scrollPositions.set(pathname, window.scrollY);
-      window.removeEventListener("scroll", onScroll);
-    };
+    return () => window.removeEventListener("scroll", onScroll);
   }, [pathname]);
 
   useLayoutEffect(() => {
-    // A document reload starts a fresh app session and should always begin at the top.
-    const isDocumentEntry = performance.getEntriesByType("navigation").some(
-      (entry) => (entry as PerformanceNavigationTiming).type === "reload",
-    );
-    if (isDocumentEntry) {
-      scrollPositions.clear();
-      window.scrollTo(0, 0);
-      return;
-    }
-
-    if (navType === "POP") {
-      const saved = scrollPositions.get(pathname);
-      if (saved !== undefined) {
-        let firstFrame = 0;
-        let secondFrame = 0;
-        firstFrame = window.requestAnimationFrame(() => {
-          window.scrollTo(0, saved);
-          secondFrame = window.requestAnimationFrame(() => window.scrollTo(0, saved));
-        });
-        return () => {
-          window.cancelAnimationFrame(firstFrame);
-          window.cancelAnimationFrame(secondFrame);
-        };
+    const saved = scrollPositions.get(pathname);
+    const target = navType === "POP" && saved !== undefined ? saved : 0;
+    suppressScrollSave = true;
+    let frame = 0;
+    const started = performance.now();
+    const apply = () => {
+      window.scrollTo(0, target);
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const reached = target <= 2 || window.scrollY + 2 >= target;
+      const waitingForContent = maxScroll + 2 < target;
+      if (!reached && (waitingForContent || window.scrollY + 2 < target) && performance.now() - started < 1500) {
+        frame = window.requestAnimationFrame(apply);
+        return;
       }
-    }
-    window.scrollTo(0, 0);
+      suppressScrollSave = false;
+    };
+    apply();
+    return () => {
+      window.cancelAnimationFrame(frame);
+      suppressScrollSave = false;
+    };
   }, [pathname, navType]);
 
   return null;

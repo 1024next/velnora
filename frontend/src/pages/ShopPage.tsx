@@ -3,8 +3,9 @@ import { useNavigate, useNavigationType, useParams } from "react-router-dom";
 import { preloadRoute } from "../app/router";
 import { Icon } from "../components/Icon";
 import { SmartImage } from "../components/SmartImage";
-import { BackToTop, Screen, Sheet, TabBar } from "../components/ui";
+import { BackToTop, LoadingMark, Screen, Sheet, TabBar } from "../components/ui";
 import { catalogApi } from "../api";
+import { rememberProducts } from "../lib/productCache";
 import { soldCount } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { resolveSiteOrigin, usePageSeo } from "../lib/seo";
@@ -45,8 +46,13 @@ export function ShopPage() {
   const [query, setQuery] = useState(() => restoreCachedView ? cachedView?.query ?? "" : "");
   const [sort, setSort] = useState<string>(() => restoreCachedView ? cachedView?.sort ?? "default" : "default");
   const [view, setView] = useState<ViewMode>(() => restoreCachedView ? cachedView?.view ?? "grid" : "grid");
-  const [shown, setShown] = useState<Product[]>(() => restoreCachedView ? cachedView?.shown ?? [] : products);
+  const [shown, setShown] = useState<Product[]>(() => {
+    if (restoreCachedView) return cachedView?.shown ?? [];
+    if ((category && groups.includes(category as Category) ? category : "all") !== "all") return [];
+    return products;
+  });
   const [total, setTotal] = useState(() => restoreCachedView ? cachedView?.total ?? 0 : products.length);
+  const [categoryLoading, setCategoryLoading] = useState(() => !restoreCachedView && Boolean(category && groups.includes(category as Category)));
   const [page, setPage] = useState(() => restoreCachedView ? cachedView?.page ?? 1 : 1);
   const [hasMore, setHasMore] = useState(() => restoreCachedView ? cachedView?.hasMore ?? false : false);
   const [loadingPage, setLoadingPage] = useState(false);
@@ -129,12 +135,30 @@ export function ShopPage() {
   }, [activeCategory, loadingPage, products, shown.length]);
 
   useEffect(() => {
+    rememberProducts(shown);
     shopViewCache.set(category || "all", { shown, total, page, hasMore, query, sort, view });
   }, [category, hasMore, page, query, shown, sort, total, view]);
+
+  const settledCategory = useRef(restoreCachedView || activeCategory === "all" ? activeCategory : "");
+  if (settledCategory.current !== activeCategory) {
+    const cached = navigationType === "POP" ? shopViewCache.get(category || "all") : undefined;
+    if (cached?.shown.length) {
+      settledCategory.current = activeCategory;
+      setShown(cached.shown);
+      setTotal(cached.total);
+      setPage(cached.page);
+      setHasMore(cached.hasMore);
+      setCategoryLoading(false);
+    } else if (!categoryLoading) {
+      setCategoryLoading(true);
+    }
+  }
 
   useEffect(() => {
     if (restoreCachedView && sort === cachedView?.sort && query === cachedView?.query) return;
     let active = true;
+    const switchingCategory = settledCategory.current !== activeCategory;
+    if (switchingCategory) setCategoryLoading(true);
     const timer = window.setTimeout(async () => {
       setLoadingPage(true);
       try {
@@ -157,7 +181,11 @@ export function ShopPage() {
         setTotal(fallback.length);
         setHasMore(false);
       } finally {
-        if (active) setLoadingPage(false);
+        if (active) {
+          setLoadingPage(false);
+          setCategoryLoading(false);
+          settledCategory.current = activeCategory;
+        }
       }
     }, needle ? 200 : 0);
     return () => {
@@ -282,9 +310,16 @@ export function ShopPage() {
         <button type="button" className="primary sort-done" onClick={() => { setSort(draftSort); setSortOpen(false); }}>{L("完成", "Done", "Xong")}</button>
       </Sheet> : null}
 
-      {!loadingPage && total === 0 ? <p className="note empty-copy">{t("shop.empty")}</p> : null}
+      {categoryLoading ? (
+        <div className="shop-category-loading" role="status">
+          <LoadingMark />
+          <span>{L("加载中…", "Loading…", "Đang tải…")}</span>
+        </div>
+      ) : null}
 
-      {shown.length > 0 && view === "grid" ? (
+      {!categoryLoading && !loadingPage && total === 0 ? <p className="note empty-copy">{t("shop.empty")}</p> : null}
+
+      {!categoryLoading && shown.length > 0 && view === "grid" ? (
         <div className="product-grid">
           {shown.map((product, index) => (
             <button
@@ -293,7 +328,10 @@ export function ShopPage() {
               className="glass product-card"
               onMouseEnter={() => preloadRoute("/product")}
               onTouchStart={() => preloadRoute("/product")}
-              onClick={() => navigate(`/product/${product.id}`)}
+              onClick={() => {
+                rememberProducts([product]);
+                navigate(`/product/${product.id}`);
+              }}
             >
               <SmartImage
                 className="product-card-img"
@@ -323,7 +361,7 @@ export function ShopPage() {
         </div>
       ) : null}
 
-      {shown.length > 0 && view === "list" ? (
+      {!categoryLoading && shown.length > 0 && view === "list" ? (
         <div className="product-list">
           {shown.map((product, index) => (
             <button
@@ -332,7 +370,10 @@ export function ShopPage() {
               className="glass product-list-card"
               onMouseEnter={() => preloadRoute("/product")}
               onTouchStart={() => preloadRoute("/product")}
-              onClick={() => navigate(`/product/${product.id}`)}
+              onClick={() => {
+                rememberProducts([product]);
+                navigate(`/product/${product.id}`);
+              }}
             >
               <SmartImage className="product-list-img" src={product.image} alt={productText(product, "name")} width={108} height={108} loading={index === 0 ? "eager" : "lazy"} fetchPriority={index === 0 ? "high" : "auto"} sizes="108px" />
               <div className="product-list-body">
@@ -361,7 +402,7 @@ export function ShopPage() {
         </div>
       ) : null}
 
-      {total > 0 ? (
+      {!categoryLoading && total > 0 ? (
         <div ref={sentinelRef} style={{ padding: "14px 0 4px", textAlign: "center" }}>
           <p className="note" style={{ margin: 0 }}>
             {hasMore
