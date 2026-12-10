@@ -5,6 +5,12 @@ import { seedCatalog } from "../lib/seed";
 import type { Locale } from "../lib/i18n";
 import type { Address, CartLine, Catalog, Contact, CustomerUser, Order, Product } from "../types/shop";
 
+declare global {
+  interface Window {
+    __velnoraCatalogPrefetch?: { locale: string; promise: Promise<Catalog | null> };
+  }
+}
+
 interface ShopState {
   catalog: Catalog;
   catalogLoadingMore: boolean;
@@ -86,7 +92,10 @@ export const useShopStore = create<ShopState>()(
       refreshCatalog: async () => {
         try {
           const locale = get().locale;
-          const data = await catalogApi.catalog(locale);
+          const prefetch = typeof window !== "undefined" ? window.__velnoraCatalogPrefetch : undefined;
+          let data = prefetch?.locale === locale ? await prefetch.promise : null;
+          if (prefetch?.locale === locale) window.__velnoraCatalogPrefetch = undefined;
+          if (!data) data = await catalogApi.catalog(locale);
           if (data.shop && Array.isArray(data.products)) {
             set({ catalog: data });
           }

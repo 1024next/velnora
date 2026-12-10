@@ -144,7 +144,7 @@ export function Screen({
   return (
     <div className={cx("shell", `tone-${tone}`)}>
       <PcNav />
-      <div className={cx("screen-pad", `variant-${variant}`, `pc-w-${pcWidth}`)}>{children}</div>
+      <main className={cx("screen-pad", `variant-${variant}`, `pc-w-${pcWidth}`)}>{children}</main>
       {dock}
     </div>
   );
@@ -287,7 +287,6 @@ export function LangToggle() {
       <button
         type="button"
         className="glass lang-toggle pressable"
-        aria-label={t("account.language")}
         onClick={() => setOpen(true)}
       >
         <Icon name="globe" size={14} />
@@ -340,7 +339,6 @@ export function TabBar({ current }: { current: TabKey }) {
               type="button"
               className={cx("tab", "pressable", current === tab.name && "active")}
               aria-current={current === tab.name ? "page" : undefined}
-              aria-label={badge ? `${label} (${cartCount})` : label}
               onClick={() => navigate(tab.to)}
             >
               <span className="tab-icon-wrap">

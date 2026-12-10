@@ -2,6 +2,20 @@ import { useEffect, useRef, useState } from "react";
 
 const loadedImageSources = new Set<string>();
 
+function responsiveSourceSet(src?: string) {
+  if (!src) return undefined;
+  try {
+    const url = new URL(src);
+    if (url.hostname !== "picsum.photos") return undefined;
+    const match = url.pathname.match(/^\/seed\/(.+)\/\d+\/\d+$/);
+    if (!match) return undefined;
+    const base = `${url.origin}/seed/${match[1]}`;
+    return `${base}/400/400${url.search} 400w, ${base}/800/800${url.search} 800w`;
+  } catch {
+    return undefined;
+  }
+}
+
 function rememberLoadedSource(src: string) {
   loadedImageSources.delete(src);
   loadedImageSources.add(src);
@@ -19,6 +33,7 @@ export function SmartImage({
   height = 800,
   loading = "lazy",
   fetchPriority,
+  sizes,
   onClick,
   style,
 }: {
@@ -29,6 +44,7 @@ export function SmartImage({
   height?: number;
   loading?: "eager" | "lazy";
   fetchPriority?: "high" | "low" | "auto";
+  sizes?: string;
   onClick?: () => void;
   style?: React.CSSProperties;
 }) {
@@ -69,6 +85,8 @@ export function SmartImage({
         <img
           ref={imgRef}
           src={src}
+          srcSet={responsiveSourceSet(src)}
+          sizes={sizes}
           alt={alt}
           width={width}
           height={height}

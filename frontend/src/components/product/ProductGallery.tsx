@@ -41,6 +41,8 @@ export function ProductGallery({
               width={800}
               height={600}
               loading={idx === 0 ? "eager" : "lazy"}
+              fetchPriority={idx === 0 ? "high" : "auto"}
+              sizes="100vw"
               style={{ width: "100%", height: "100%", cursor: "zoom-in" }}
               onClick={() => onOpenLightbox(idx)}
             />
@@ -77,7 +79,7 @@ export function ProductGallery({
       ) : null}
 
       {images.length > 1 ? (
-        <div className="pdp-dots" role="tablist" aria-label="Product images">
+        <div className="pdp-dots" role="group" aria-label="Product images">
           {images.map((src, idx) => (
             <button
               key={src}

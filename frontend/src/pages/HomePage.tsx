@@ -191,6 +191,7 @@ export function HomePage() {
                     height={152}
                     loading={idx === 0 ? "eager" : "lazy"}
                     fetchPriority={idx === 0 ? "high" : "auto"}
+                    sizes="152px"
                   />
                   <div className="home-featured-info">
                     <span className="home-featured-badge">
@@ -210,7 +211,7 @@ export function HomePage() {
               ))}
             </div>
             {featuredSlides.length > 1 ? (
-              <div className="home-featured-dots" role="tablist" aria-label="Featured products">
+              <div className="home-featured-dots" role="group" aria-label="Featured products">
                 {featuredSlides.map((item, idx) => (
                   <button
                     key={item.id}
@@ -252,7 +253,6 @@ export function HomePage() {
               key={action.id}
               type="button"
               className={`glass action pressable action-${action.id}`}
-              aria-label={catLabel(action.id)}
               onClick={() => navigate(`/shop/${action.id}`)}
             >
               <Icon name={action.icon} size={22} />
@@ -265,14 +265,21 @@ export function HomePage() {
 
         <div>
           <div className="product-grid">
-            {arrivals.map((product) => (
+            {arrivals.map((product, index) => (
               <button
                 key={product.id}
                 type="button"
                 className="glass product-card pressable"
                 onClick={() => navigate(`/product/${product.id}`)}
               >
-                <SmartImage className="product-card-img" src={product.image} alt={productText(product, "name")} />
+                <SmartImage
+                  className="product-card-img"
+                  src={product.image}
+                  alt={productText(product, "name")}
+                  loading={index === 0 ? "eager" : "lazy"}
+                  fetchPriority={index === 0 ? "high" : "auto"}
+                  sizes="(max-width: 700px) 50vw, 400px"
+                />
                 <div className="product-card-body">
                   <h3 className="product-card-name">{productText(product, "name")}</h3>
                   <p className="product-card-sub">

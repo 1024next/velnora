@@ -135,6 +135,10 @@
 }
 
 .tab.active {
+  color: var(--ink);
+}
+
+.tab.active .tab-icon-wrap {
   color: var(--amber);
 }
 
@@ -1123,15 +1127,28 @@
 }
 
 .home-featured-dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.home-featured-dot::before {
+  content: "";
   width: 6px;
   height: 6px;
   border-radius: 999px;
   background: var(--ink-3);
-  opacity: 0.35;
+  opacity: 0.45;
   transition: width 180ms ease, opacity 180ms ease;
 }
 
-.home-featured-dot.active {
+.home-featured-dot.active::before {
   width: 18px;
   background: var(--ink);
   opacity: 0.85;
@@ -1541,14 +1558,26 @@
 }
 
 .pdp-dot {
-  width: 5px;
-  height: 5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: rgba(17, 17, 19, 0.25);
-  transition: width 180ms ease, background 180ms ease;
+  background: transparent;
+  cursor: pointer;
 }
 
-.pdp-dot.active {
+.pdp-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.pdp-dot.active::before {
   width: 14px;
   border-radius: 99px;
   background: var(--ink);

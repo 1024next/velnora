@@ -9,6 +9,24 @@
     <meta name="apple-mobile-web-app-title" content="Velnora" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      (() => {
+        let locale = "zh";
+        try {
+          locale = localStorage.getItem("velnora-locale") || "";
+          if (!["zh", "en", "vi"].includes(locale)) {
+            locale = JSON.parse(localStorage.getItem("velnora-shop-store") || "{}").state?.locale || "zh";
+          }
+        } catch {}
+        if (!["zh", "en", "vi"].includes(locale)) locale = "zh";
+        window.__velnoraCatalogPrefetch = {
+          locale,
+          promise: fetch("/api/catalog?page=1&pageSize=24", { headers: { "Accept-Language": locale, "X-Locale": locale } })
+            .then((response) => response.ok ? response.json() : null)
+            .catch(() => null),
+        };
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Velnora — 香氛、茶与饮、器物、织物与家居生活馆</title>

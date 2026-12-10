@@ -276,14 +276,21 @@ export function ShopPage() {
 
       {shown.length > 0 && view === "grid" ? (
         <div className="product-grid">
-          {shown.map((product) => (
+          {shown.map((product, index) => (
             <button
               key={product.id}
               type="button"
               className="glass product-card pressable"
               onClick={() => navigate(`/product/${product.id}`)}
             >
-              <SmartImage className="product-card-img" src={product.image} alt={productText(product, "name")} />
+              <SmartImage
+                className="product-card-img"
+                src={product.image}
+                alt={productText(product, "name")}
+                loading={index === 0 ? "eager" : "lazy"}
+                fetchPriority={index === 0 ? "high" : "auto"}
+                sizes="(max-width: 700px) 50vw, 400px"
+              />
               <div className="product-card-body">
                 <h3 className="product-card-name">{productText(product, "name")}</h3>
                 <p className="product-card-sub">
@@ -306,14 +313,14 @@ export function ShopPage() {
 
       {shown.length > 0 && view === "list" ? (
         <div className="product-list">
-          {shown.map((product) => (
+          {shown.map((product, index) => (
             <button
               key={product.id}
               type="button"
               className="glass product-list-card pressable"
               onClick={() => navigate(`/product/${product.id}`)}
             >
-              <SmartImage className="product-list-img" src={product.image} alt={productText(product, "name")} width={108} height={108} />
+              <SmartImage className="product-list-img" src={product.image} alt={productText(product, "name")} width={108} height={108} loading={index === 0 ? "eager" : "lazy"} fetchPriority={index === 0 ? "high" : "auto"} sizes="108px" />
               <div className="product-list-body">
                 <h3 className="product-list-title">{productText(product, "name")}</h3>
                 <p className="product-list-meta">
