@@ -2,6 +2,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+const apiTarget = process.env.VITE_API_TARGET || "https://velnorashop.duckdns.org";
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
@@ -10,10 +12,10 @@ export default defineConfig({
       allow: [".."],
     },
     proxy: {
-      "/api": "http://127.0.0.1:8080",
-      "/uploads": "http://127.0.0.1:8080",
-      "/robots.txt": "http://127.0.0.1:8080",
-      "/sitemap.xml": "http://127.0.0.1:8080",
+      "/api": { target: apiTarget, changeOrigin: true },
+      "/uploads": { target: apiTarget, changeOrigin: true },
+      "/robots.txt": { target: apiTarget, changeOrigin: true },
+      "/sitemap.xml": { target: apiTarget, changeOrigin: true },
     },
   },
 });

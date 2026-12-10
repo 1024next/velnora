@@ -1,9 +1,10 @@
-const CACHE_NAME = "velnora-shell-v1";
+const CACHE_NAME = "velnora-shell-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
-  "/pwa-icon.svg",
+  "/brand-mark.png",
+  "/favicon-32.png",
   "/pwa-icon-192.png",
   "/pwa-icon-512.png",
   "/apple-touch-icon.png",

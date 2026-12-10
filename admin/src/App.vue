@@ -78,7 +78,10 @@ async function logout() {
     <Login v-else-if="!user" @ok="onAuthed" />
     <el-container v-else class="admin-layout">
     <el-aside width="220px" class="admin-aside">
-      <div class="admin-brand">Velnora Admin</div>
+      <div class="admin-brand">
+        <img class="admin-mark" src="/brand-mark.png" alt="" width="28" height="28" />
+        <span>Velnora Admin</span>
+      </div>
       <el-menu
         class="admin-menu"
         :default-active="activeMenu"

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { preloadRoute } from "../app/router";
 import { Icon } from "../components/Icon";
 import { SmartImage } from "../components/SmartImage";
 import { BackToTop, IconButton, LangToggle, Pill, Row, Screen, Sheet, TabBar } from "../components/ui";
@@ -180,7 +181,9 @@ export function HomePage() {
                 <button
                   key={item.id}
                   type="button"
-                  className="glass home-featured-card pressable"
+                  className="glass home-featured-card"
+                  onMouseEnter={() => preloadRoute("/product")}
+                  onTouchStart={() => preloadRoute("/product")}
                   onClick={() => navigate(`/product/${item.id}`)}
                 >
                   <SmartImage
@@ -269,7 +272,9 @@ export function HomePage() {
               <button
                 key={product.id}
                 type="button"
-                className="glass product-card pressable"
+                className="glass product-card"
+                onMouseEnter={() => preloadRoute("/product")}
+                onTouchStart={() => preloadRoute("/product")}
                 onClick={() => navigate(`/product/${product.id}`)}
               >
                 <SmartImage

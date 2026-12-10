@@ -153,7 +153,7 @@ export function SupportPage() {
       {product ? (
         <button
           type="button"
-          className="glass support-product-card pressable"
+          className="glass support-product-card"
           onClick={() => navigate(`/product/${product.id}`)}
         >
           {product.image ? <img src={product.image} alt={productText(product, "name")} /> : null}

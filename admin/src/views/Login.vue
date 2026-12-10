@@ -69,6 +69,7 @@ async function submit() {
     <el-card class="login-card" shadow="hover">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
         <div>
+          <img class="login-mark" src="/brand-mark.png" alt="" width="40" height="40" />
           <h1 class="login-title">{{ L("Velnora 管理后台", "Velnora Admin") }}</h1>
           <p class="login-sub">{{ L("独立站商品与订单管理控制台", "Storefront & Order Management Console") }}</p>
         </div>

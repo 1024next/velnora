@@ -49,6 +49,12 @@ button {
   user-select: none;
 }
 
+.brand-mark {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+
 button:disabled {
   cursor: default;
 }
@@ -553,7 +559,7 @@ input:focus {
   position: fixed;
   z-index: 29;
   right: max(20px, calc((100vw - 560px) / 2 + 20px));
-  bottom: calc(98px + env(safe-area-inset-bottom));
+  bottom: calc(80px + env(safe-area-inset-bottom));
   width: 44px;
   height: 44px;
   display: grid;

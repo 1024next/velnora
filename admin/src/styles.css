@@ -33,12 +33,26 @@ body,
   height: 60px;
   display: flex;
   align-items: center;
+  gap: 10px;
   padding: 0 20px;
   font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.5px;
   color: #ffffff;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.admin-mark,
+.login-mark {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+
+.login-mark {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 8px;
 }
 
 .admin-menu {

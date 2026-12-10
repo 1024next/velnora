@@ -1,22 +1,57 @@
-import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { useI18n } from "../lib/i18n";
 import { usePageSeo } from "../lib/seo";
 import { HomePage } from "../pages/HomePage";
 
-const AccountPage = lazy(() => import("../pages/AccountPage").then((m) => ({ default: m.AccountPage })));
-const AddressPage = lazy(() => import("../pages/AccountPage").then((m) => ({ default: m.AddressPage })));
-const FavoritesPage = lazy(() => import("../pages/AccountPage").then((m) => ({ default: m.FavoritesPage })));
-const AuthPage = lazy(() => import("../pages/AuthPage").then((m) => ({ default: m.AuthPage })));
-const CartPage = lazy(() => import("../pages/CartPage").then((m) => ({ default: m.CartPage })));
-const CheckoutPage = lazy(() => import("../pages/CheckoutPage").then((m) => ({ default: m.CheckoutPage })));
-const NotificationsPage = lazy(() => import("../pages/NotificationsPage").then((m) => ({ default: m.NotificationsPage })));
-const OrderDetailPage = lazy(() => import("../pages/OrdersPage").then((m) => ({ default: m.OrderDetailPage })));
-const OrdersPage = lazy(() => import("../pages/OrdersPage").then((m) => ({ default: m.OrdersPage })));
-const ProductPage = lazy(() => import("../pages/ProductPage").then((m) => ({ default: m.ProductPage })));
-const ShopPage = lazy(() => import("../pages/ShopPage").then((m) => ({ default: m.ShopPage })));
-const SupportPage = lazy(() => import("../pages/SupportPage").then((m) => ({ default: m.SupportPage })));
-const ServicePolicyPage = lazy(() => import("../pages/ServicePolicyPage").then((m) => ({ default: m.ServicePolicyPage })));
+const loadAccountPage = () => import("../pages/AccountPage");
+const loadAuthPage = () => import("../pages/AuthPage");
+const loadCartPage = () => import("../pages/CartPage");
+const loadCheckoutPage = () => import("../pages/CheckoutPage");
+const loadNotificationsPage = () => import("../pages/NotificationsPage");
+const loadOrdersPage = () => import("../pages/OrdersPage");
+const loadProductPage = () => import("../pages/ProductPage");
+const loadShopPage = () => import("../pages/ShopPage");
+const loadSupportPage = () => import("../pages/SupportPage");
+const loadServicePolicyPage = () => import("../pages/ServicePolicyPage");
+
+const preloaded = new Set<string>();
+
+function preloadLoader(key: string, loader: () => Promise<unknown>) {
+  if (preloaded.has(key)) return;
+  preloaded.add(key);
+  void loader().catch(() => {
+    preloaded.delete(key);
+  });
+}
+
+export function preloadRoute(path: string) {
+  if (path.startsWith("/product")) preloadLoader("product", loadProductPage);
+  else if (path.startsWith("/shop")) preloadLoader("shop", loadShopPage);
+  else if (path.startsWith("/cart")) preloadLoader("cart", loadCartPage);
+  else if (path.startsWith("/checkout")) preloadLoader("checkout", loadCheckoutPage);
+  else if (path.startsWith("/account") || path.startsWith("/favorites") || path.startsWith("/address")) {
+    preloadLoader("account", loadAccountPage);
+  } else if (path.startsWith("/order")) preloadLoader("orders", loadOrdersPage);
+  else if (path.startsWith("/login")) preloadLoader("auth", loadAuthPage);
+  else if (path.startsWith("/notifications")) preloadLoader("notifications", loadNotificationsPage);
+  else if (path.startsWith("/support")) preloadLoader("support", loadSupportPage);
+  else if (path.startsWith("/service-policy")) preloadLoader("service-policy", loadServicePolicyPage);
+}
+
+const AccountPage = lazy(() => loadAccountPage().then((m) => ({ default: m.AccountPage })));
+const AddressPage = lazy(() => loadAccountPage().then((m) => ({ default: m.AddressPage })));
+const FavoritesPage = lazy(() => loadAccountPage().then((m) => ({ default: m.FavoritesPage })));
+const AuthPage = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthPage })));
+const CartPage = lazy(() => loadCartPage().then((m) => ({ default: m.CartPage })));
+const CheckoutPage = lazy(() => loadCheckoutPage().then((m) => ({ default: m.CheckoutPage })));
+const NotificationsPage = lazy(() => loadNotificationsPage().then((m) => ({ default: m.NotificationsPage })));
+const OrderDetailPage = lazy(() => loadOrdersPage().then((m) => ({ default: m.OrderDetailPage })));
+const OrdersPage = lazy(() => loadOrdersPage().then((m) => ({ default: m.OrdersPage })));
+const ProductPage = lazy(() => loadProductPage().then((m) => ({ default: m.ProductPage })));
+const ShopPage = lazy(() => loadShopPage().then((m) => ({ default: m.ShopPage })));
+const SupportPage = lazy(() => loadSupportPage().then((m) => ({ default: m.SupportPage })));
+const ServicePolicyPage = lazy(() => loadServicePolicyPage().then((m) => ({ default: m.ServicePolicyPage })));
 
 const scrollPositions = new Map<string, number>();
 
@@ -105,6 +140,49 @@ function PrivateRouteSeo() {
 
 export function AppRoutes() {
   const { L } = useI18n();
+  const { pathname } = useLocation();
+  const isHome = pathname === "/";
+  const isShop = pathname === "/shop";
+  const [mountedHome, setMountedHome] = useState(isHome);
+  const [mountedShop, setMountedShop] = useState(isShop);
+
+  useEffect(() => {
+    if (isHome) setMountedHome(true);
+    if (isShop) setMountedShop(true);
+  }, [isHome, isShop]);
+
+  useEffect(() => {
+    const schedule = (fn: () => void, delay: number) => {
+      if (typeof window.requestIdleCallback === "function") {
+        const id = window.requestIdleCallback(fn, { timeout: delay });
+        return () => window.cancelIdleCallback(id);
+      }
+      const id = window.setTimeout(fn, delay);
+      return () => window.clearTimeout(id);
+    };
+
+    const cancelCore = schedule(() => {
+      preloadRoute("/shop");
+      preloadRoute("/product");
+      preloadRoute("/cart");
+      preloadRoute("/account");
+    }, 1000);
+
+    const cancelSecondary = schedule(() => {
+      preloadRoute("/checkout");
+      preloadRoute("/orders");
+      preloadRoute("/login");
+      preloadRoute("/notifications");
+      preloadRoute("/support");
+      preloadRoute("/service-policy");
+    }, 3000);
+
+    return () => {
+      cancelCore();
+      cancelSecondary();
+    };
+  }, []);
+
   return (
     <>
       <ScrollManager />
@@ -116,9 +194,19 @@ export function AppRoutes() {
           </div>
         }
       >
+        {mountedHome ? (
+          <div style={{ display: isHome ? "block" : "none" }} aria-hidden={!isHome}>
+            <HomePage />
+          </div>
+        ) : null}
+        {mountedShop ? (
+          <div style={{ display: isShop ? "block" : "none" }} aria-hidden={!isShop}>
+            <ShopPage />
+          </div>
+        ) : null}
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/shop" element={<ShopPage />} />
+          <Route path="/" element={null} />
+          <Route path="/shop" element={null} />
           <Route path="/shop/incense" element={<Navigate to="/shop/scent" replace />} />
           <Route path="/shop/vessel" element={<Navigate to="/shop/tableware" replace />} />
           <Route path="/shop/candle" element={<Navigate to="/shop/scent" replace />} />

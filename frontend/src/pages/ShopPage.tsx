@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useNavigationType, useParams } from "react-router-dom";
+import { preloadRoute } from "../app/router";
 import { Icon } from "../components/Icon";
 import { SmartImage } from "../components/SmartImage";
 import { BackToTop, Screen, Sheet, TabBar } from "../components/ui";
@@ -61,6 +62,7 @@ export function ShopPage() {
     setDraftSort(next.length ? next.join(",") : "default");
   }
   const inputRef = useRef<HTMLInputElement>(null);
+  const [headerStuck, setHeaderStuck] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const needle = query.trim();
 
@@ -204,6 +206,13 @@ export function ShopPage() {
   }, [category]);
 
   useEffect(() => {
+    const onScroll = () => setHeaderStuck(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
     const focusSearch = () => inputRef.current?.focus();
     window.addEventListener("velnora-focus-shop-search", focusSearch);
     return () => window.removeEventListener("velnora-focus-shop-search", focusSearch);
@@ -211,28 +220,29 @@ export function ShopPage() {
 
   return (
     <Screen tone="quiet" variant="list" dock={<TabBar current="shop" />}>
-      <header className="shop-sticky-header">
-        <h1 className="large-title">{t("shop.title")}</h1>
-        <div className="segment" role="tablist" aria-label={L("分类", "Categories", "Danh mục")}>
+      <header className={headerStuck ? "shop-sticky-header is-stuck" : "shop-sticky-header"}>
+        <div className="segment shop-cat-bar" role="tablist" aria-label={L("分类", "Categories", "Danh mục")}>
           <button
             type="button"
-            className={activeCategory === "all" ? "active" : undefined}
+            className={activeCategory === "all" ? "shop-cat-pin active" : "shop-cat-pin"}
             onClick={() => navigate("/shop")}
           >
             {t("common.all")}
           </button>
-          {groups.map((group) => (
-            <button
-              key={group}
-              type="button"
-              className={activeCategory === group ? "active" : undefined}
-              aria-label={catLabel(group)}
-              title={catLabel(group)}
-              onClick={() => navigate(`/shop/${group}`)}
-            >
-              {catLabel(group)}
-            </button>
-          ))}
+          <div className="shop-cat-scroll">
+            {groups.map((group) => (
+              <button
+                key={group}
+                type="button"
+                className={activeCategory === group ? "active" : undefined}
+                aria-label={catLabel(group)}
+                title={catLabel(group)}
+                onClick={() => navigate(`/shop/${group}`)}
+              >
+                {catLabel(group)}
+              </button>
+            ))}
+          </div>
         </div>
 
         <label className="glass search">
@@ -246,10 +256,10 @@ export function ShopPage() {
         </label>
 
         <div className="filter-bar">
+          <button type="button" className="chip shop-filter-pin" aria-expanded={sortOpen} onClick={() => { setDraftSort(sort); setSortOpen(true); }}>
+            {L("筛选", "Filter", "Lọc")}
+          </button>
           <div className="sort-menu-wrap">
-            <button type="button" className="chip" aria-expanded={sortOpen} onClick={() => { setDraftSort(sort); setSortOpen(true); }}>
-              {L("筛选", "Filter", "Lọc")}
-            </button>
             {selectedSorts.length === 0 ? <button type="button" className="chip active" onClick={() => { setDraftSort(sort); setSortOpen(true); }}>{t("shop.sortDefault")}</button> : selectedSorts.map((key) => <span key={key} className="selected-sort-wrap"><button type="button" className="chip active" onClick={() => { setDraftSort(sort); setSortOpen(true); }}>{key === "price-asc" ? t("shop.sortPriceAsc") : key === "price-desc" ? t("shop.sortPriceDesc") : key === "sales-desc" ? t("shop.sortSales") : t("shop.sortRating")}</button><button type="button" className="selected-sort-remove" aria-label={L("移除筛选", "Remove filter", "Xóa bộ lọc")} onClick={() => setSort(selectedSorts.filter((item) => item !== key).join(",") || "default")}><Icon name="x" size={10} /></button></span>)}
           </div>
           <button
@@ -280,7 +290,9 @@ export function ShopPage() {
             <button
               key={product.id}
               type="button"
-              className="glass product-card pressable"
+              className="glass product-card"
+              onMouseEnter={() => preloadRoute("/product")}
+              onTouchStart={() => preloadRoute("/product")}
               onClick={() => navigate(`/product/${product.id}`)}
             >
               <SmartImage
@@ -317,7 +329,9 @@ export function ShopPage() {
             <button
               key={product.id}
               type="button"
-              className="glass product-list-card pressable"
+              className="glass product-list-card"
+              onMouseEnter={() => preloadRoute("/product")}
+              onTouchStart={() => preloadRoute("/product")}
               onClick={() => navigate(`/product/${product.id}`)}
             >
               <SmartImage className="product-list-img" src={product.image} alt={productText(product, "name")} width={108} height={108} loading={index === 0 ? "eager" : "lazy"} fetchPriority={index === 0 ? "high" : "auto"} sizes="108px" />

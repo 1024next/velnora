@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { VelnoraMark } from "../components/Logo";
 import { IconButton, LoadingMark, Screen } from "../components/ui";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
@@ -77,7 +78,10 @@ export function AuthPage() {
       </header>
 
       <div className="auth-header">
-        <span className="auth-brand">VELNORA</span>
+        <span className="auth-brand">
+          <VelnoraMark size={28} />
+          <span>VELNORA</span>
+        </span>
         <h1 className="auth-title">{mode === "login" ? t("auth.welcome") : t("auth.create")}</h1>
         <p className="auth-subtitle">
           {mode === "login" ? t("auth.loginSub") : t("auth.registerSub")}

@@ -111,7 +111,6 @@ export function CartPage() {
         </>
       }
     >
-      <h1 className="large-title page-title-compact">{t("cart.title")}</h1>
       <div className={lines.length > 0 ? "stack cart-stack" : "cart-empty-layout"}>
         {lines.length > 0 ? (
           <div className="glass panel-list cart-list">

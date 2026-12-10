@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useI18n, type MessageKey } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 import { Icon } from "./Icon";
+import { VelnoraMark } from "./Logo";
 
 function cx(...parts: Array<string | false | undefined | null>) {
   return parts.filter(Boolean).join(" ");
@@ -77,7 +78,8 @@ function PcNav() {
     <header className="pc-nav">
       <div className="pc-nav-inner">
         <button type="button" className="pc-brand" onClick={() => navigate("/")}>
-          VELNORA
+          <VelnoraMark size={32} />
+          <span>VELNORA</span>
         </button>
         <nav className="pc-nav-links" aria-label="Main">
           {tabs.map((tab) => {
