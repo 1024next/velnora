@@ -22,7 +22,28 @@ func requestLocale(r *http.Request) string {
 }
 
 func localizeProduct(p store.Product, lang string) store.Product {
-	if lang == "en" || lang == "vi" {
+	if lang == "vi" {
+		if p.NameVi != "" {
+			p.Name = p.NameVi
+		} else if p.NameEn != "" {
+			p.Name = p.NameEn
+		}
+		if p.SeriesVi != "" {
+			p.Series = p.SeriesVi
+		} else if p.SeriesEn != "" {
+			p.Series = p.SeriesEn
+		}
+		if p.SummaryVi != "" {
+			p.Summary = p.SummaryVi
+		} else if p.SummaryEn != "" {
+			p.Summary = p.SummaryEn
+		}
+		if p.NoteVi != "" {
+			p.Note = p.NoteVi
+		} else if p.NoteEn != "" {
+			p.Note = p.NoteEn
+		}
+	} else if lang == "en" {
 		if p.NameEn != "" {
 			p.Name = p.NameEn
 		}
@@ -35,6 +56,8 @@ func localizeProduct(p store.Product, lang string) store.Product {
 		if p.NoteEn != "" {
 			p.Note = p.NoteEn
 		}
+	}
+	if lang == "en" || lang == "vi" {
 		if p.SeoTitleEn != "" {
 			p.SeoTitle = p.SeoTitleEn
 		}

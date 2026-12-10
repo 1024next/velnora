@@ -2,6 +2,7 @@ import { apiRequest } from "./client";
 import type { Contact, Order } from "../types/shop";
 
 export const orderApi = {
+  list: (token: string) => apiRequest<Order[]>("/api/orders", { token }),
   get: (id: string, token: string) => apiRequest<Order>(`/api/orders/${encodeURIComponent(id)}`, { token }),
   create: (items: Array<{ productId: string; qty: number }>, contact: Contact, token: string) =>
     apiRequest<Order>("/api/orders", { method: "POST", token, body: { items, contact } }),

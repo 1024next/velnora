@@ -1,9 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { ApiError, catalogApi, customerAuthApi, orderApi } from "../api";
+import { accountApi, ApiError, catalogApi, customerAuthApi, orderApi } from "../api";
 import { seedCatalog } from "../lib/seed";
 import type { Locale } from "../lib/i18n";
-import type { Address, CartLine, Catalog, Contact, CustomerUser, Order, Product } from "../types/shop";
+import type { Address, CartLine, Catalog, Contact, CustomerUser, Notice, Order, Product } from "../types/shop";
 
 declare global {
   interface Window {
@@ -19,6 +19,7 @@ interface ShopState {
   favorites: string[];
   address: Address | null;
   addresses: Address[];
+  notices: Notice[];
   token: string;
   user: CustomerUser | null;
   locale: Locale;
@@ -27,14 +28,17 @@ interface ShopState {
   loadMoreProducts: () => Promise<void>;
   ensureProduct: (productId: string) => Promise<Product | null>;
   refreshOrders: () => Promise<void>;
+  refreshNotices: () => Promise<void>;
+  refreshPrivate: () => Promise<void>;
   refreshMe: () => Promise<void>;
+  updateProfile: (nickname: string, phone: string, password: string) => Promise<CustomerUser>;
   login: (phone: string, password: string) => Promise<CustomerUser>;
   register: (phone: string, password: string, nickname: string) => Promise<CustomerUser>;
   logout: () => Promise<void>;
   addToCart: (productId: string) => void;
   setQty: (productId: string, qty: number) => void;
   toggleFavorite: (productId: string) => void;
-  saveAddress: (address: Address) => void;
+  saveAddress: (address: Address) => Promise<void>;
   selectAddress: (address: Address) => void;
   placeOrder: (contact: Contact, productIds?: string[]) => Promise<Order>;
   confirmReceipt: (orderId: string) => Promise<void>;
@@ -75,6 +79,7 @@ export const useShopStore = create<ShopState>()(
       favorites: [],
       address: null,
       addresses: [],
+      notices: [],
       token: "",
       user: null,
       locale: initialLocale,
@@ -161,18 +166,31 @@ export const useShopStore = create<ShopState>()(
       },
 
       refreshOrders: async () => {
-        const current = get().orders;
-        if (current.length === 0) return;
-        const next = await Promise.all(
-          current.map(async (order) => {
-            try {
-              return await orderApi.get(order.id, get().token);
-            } catch {
-              return order;
-            }
-          }),
-        );
-        set({ orders: next });
+        const token = get().token;
+        if (!token) return;
+        try {
+          const remote = await orderApi.list(token);
+          if (Array.isArray(remote)) set({ orders: remote });
+        } catch {
+          /* keep the orders already on this device */
+        }
+      },
+
+      refreshNotices: async () => {
+        const token = get().token;
+        if (!token) return;
+        try {
+          const notices = await accountApi.notices(token);
+          if (Array.isArray(notices)) set({ notices });
+        } catch {
+          /* keep the notices already on this device */
+        }
+      },
+
+      refreshPrivate: async () => {
+        const token = get().token;
+        if (!token) return;
+        await Promise.all([get().refreshOrders(), get().refreshNotices(), pullCommerce(get, set, token)]);
       },
 
       refreshMe: async () => {
@@ -192,18 +210,28 @@ export const useShopStore = create<ShopState>()(
       login: async (phone, password) => {
         const data = await customerAuthApi.login(phone, password);
         set({ token: data.token, user: data.user });
+        void get().refreshPrivate();
         return data.user;
       },
 
       register: async (phone, password, nickname) => {
         const data = await customerAuthApi.register(phone, password, nickname);
         set({ token: data.token, user: data.user });
+        void get().refreshPrivate();
         return data.user;
+      },
+
+      updateProfile: async (nickname, phone, password) => {
+        const token = get().token;
+        if (!token) throw new Error("请先登录");
+        const user = await accountApi.updateProfile(token, { nickname, phone, password });
+        set({ user });
+        return user;
       },
 
       logout: async () => {
         const token = get().token;
-        set({ token: "", user: null });
+        set({ token: "", user: null, orders: [] });
         if (!token) return;
         try {
           await customerAuthApi.logout(token);
@@ -226,6 +254,7 @@ export const useShopStore = create<ShopState>()(
             cart: state.cart.map((line) => (line.productId === productId ? { ...line, qty: nextQty } : line)),
           };
         });
+        void pushCart(get);
       },
 
       setQty: (productId, qty) => {
@@ -237,6 +266,7 @@ export const useShopStore = create<ShopState>()(
               ? state.cart.filter((line) => line.productId !== productId)
               : state.cart.map((line) => (line.productId === productId ? { ...line, qty: capped } : line)),
         }));
+        void pushCart(get);
       },
 
       confirmReceipt: async (orderId) => {
@@ -248,27 +278,49 @@ export const useShopStore = create<ShopState>()(
         }));
       },
 
-      saveAddress: (address) => set((state) => {
-        const id = address.id ?? crypto.randomUUID();
-        const next = { ...address, id };
-        const currentAddresses = state.addresses.length > 0
-          ? state.addresses
-          : state.address ? [{ ...state.address, id: state.address.id ?? "legacy-default" }] : [];
-        const addresses = currentAddresses.some((item) => item.id === id)
-          ? currentAddresses.map((item) => item.id === id ? next : item)
-          : [...currentAddresses, next];
-        const isCurrent = state.address?.id === id || (id === "legacy-default" && state.address?.id == null);
-        return { address: !state.address || isCurrent ? next : state.address, addresses };
-      }),
+      saveAddress: async (address) => {
+        const token = get().token;
+        if (!token) {
+          const id = address.id ?? crypto.randomUUID();
+          const next = { ...address, id };
+          set((state) => {
+            const currentAddresses = state.addresses.length > 0
+              ? state.addresses
+              : state.address ? [{ ...state.address, id: state.address.id ?? "legacy-default" }] : [];
+            const addresses = currentAddresses.some((item) => item.id === id)
+              ? currentAddresses.map((item) => item.id === id ? next : item)
+              : [...currentAddresses, next];
+            const isCurrent = state.address?.id === id || (id === "legacy-default" && state.address?.id == null);
+            return { address: !state.address || isCurrent ? next : state.address, addresses };
+          });
+          return;
+        }
+        const saved = await accountApi.saveAddress(token, address);
+        set((state) => {
+          const addresses = state.addresses.some((item) => item.id === saved.id)
+            ? state.addresses.map((item) => (item.id === saved.id ? saved : item))
+            : [...state.addresses, saved];
+          return { addresses, address: saved.default || !state.address ? saved : state.address };
+        });
+      },
 
-      selectAddress: (address) => set({ address }),
+      selectAddress: (address) => {
+        set({ address: { ...address, default: true } });
+        const token = get().token;
+        if (token && address.id && /^\d+$/.test(address.id)) {
+          void accountApi.setDefaultAddress(token, address.id);
+        }
+      },
 
-      toggleFavorite: (productId) =>
+      toggleFavorite: (productId) => {
         set((state) => ({
           favorites: state.favorites.includes(productId)
             ? state.favorites.filter((id) => id !== productId)
             : [productId, ...state.favorites],
-        })),
+        }));
+        const token = get().token;
+        if (token) void accountApi.saveFavorites(token, get().favorites);
+      },
 
       placeOrder: async (contact, productIds) => {
         const { cart, orders, refreshCatalog, token } = get();
@@ -296,6 +348,8 @@ export const useShopStore = create<ShopState>()(
           addresses,
         });
         void refreshCatalog();
+        void pushCart(get);
+        if (token) void accountApi.saveAddress(token, savedAddress).then((saved) => set({ address: saved }));
         return data;
       },
     }),
@@ -310,8 +364,61 @@ export const useShopStore = create<ShopState>()(
         addresses: state.addresses,
         token: state.token,
         user: state.user,
+        notices: state.notices,
         locale: state.locale,
       }),
     },
   ),
 );
+
+function pushCart(get: () => { token: string; cart: CartLine[] }) {
+  const token = get().token;
+  if (!token) return;
+  void accountApi.saveCart(token, get().cart);
+}
+
+async function pullCommerce(
+  get: () => { cart: CartLine[]; favorites: string[]; addresses: Address[]; address: Address | null },
+  set: (partial: Partial<{ cart: CartLine[]; favorites: string[]; addresses: Address[]; address: Address | null }>) => void,
+  token: string,
+) {
+  try {
+    const [remoteAddresses, remoteFavorites, remoteCart] = await Promise.all([
+      accountApi.addresses(token),
+      accountApi.favorites(token),
+      accountApi.cart(token),
+    ]);
+    let addresses = Array.isArray(remoteAddresses) ? remoteAddresses : [];
+    if (addresses.length === 0) {
+      const current = get().address;
+      const local = get().addresses.length > 0 ? get().addresses : current ? [current] : [];
+      for (const item of local) {
+        addresses.push(await accountApi.saveAddress(token, item));
+      }
+    }
+    const favorites = [...new Set([...(Array.isArray(remoteFavorites) ? remoteFavorites : []), ...get().favorites])];
+    if (favorites.join("\n") !== (remoteFavorites ?? []).join("\n")) {
+      await accountApi.saveFavorites(token, favorites);
+    }
+    const cart = mergeCart(get().cart, Array.isArray(remoteCart) ? remoteCart : []);
+    if (JSON.stringify(cart) !== JSON.stringify(remoteCart ?? [])) {
+      await accountApi.saveCart(token, cart);
+    }
+    set({
+      addresses,
+      address: addresses.find((item) => item.default) ?? addresses[0] ?? null,
+      favorites,
+      cart,
+    });
+  } catch {
+    /* keep this device's copy when the account sync fails */
+  }
+}
+
+function mergeCart(local: CartLine[], remote: CartLine[]): CartLine[] {
+  const qty = new Map<string, number>();
+  for (const line of [...remote, ...local]) {
+    qty.set(line.productId, Math.max(qty.get(line.productId) ?? 0, line.qty));
+  }
+  return [...qty.entries()].map(([productId, count]) => ({ productId, qty: count }));
+}

@@ -37,6 +37,12 @@ type UpdateOrderStatusRequest struct {
 	Status string `json:"status"`
 }
 
+type UpdateCustomerRequest struct {
+	Phone    string `json:"phone"`
+	Nickname string `json:"nickname"`
+	Password string `json:"password"`
+}
+
 type SupportMessageRequest struct {
 	SessionID string `json:"sessionId"`
 	Content   string `json:"content"`

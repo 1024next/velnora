@@ -2026,6 +2026,10 @@
   color: #e05252;
 }
 
+.pdp-top-btn.active svg {
+  fill: currentColor;
+}
+
 .pdp-top-actions {
   display: flex;
   align-items: center;

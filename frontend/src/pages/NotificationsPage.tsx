@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { accountApi } from "../api";
 import { Icon } from "../components/Icon";
 import { IconButton, Screen } from "../components/ui";
 import { useI18n } from "../lib/i18n";
@@ -7,48 +8,50 @@ import { useShopStore } from "../stores/useShopStore";
 
 export function NotificationsPage() {
   const navigate = useNavigate();
-  const { t, L, formatPrice, count, statusLabel } = useI18n();
-  const orders = useShopStore((state) => state.orders);
-  const catalog = useShopStore((state) => state.catalog);
-  const [readIds, setReadIds] = useState<string[]>([]);
+  const { t, L, locale, count } = useI18n();
+  const token = useShopStore((state) => state.token);
+  const user = useShopStore((state) => state.user);
+  const notices = useShopStore((state) => state.notices);
+  const shipNote = useShopStore((state) => state.catalog.shop.shipNote);
+  const refreshNotices = useShopStore((state) => state.refreshNotices);
 
-  const notices = [
-    ...orders.slice(0, 5).map((order) => ({
-      id: `order-${order.id}`,
-      icon: "package",
-      title: L(
-        `订单 ${order.id} · ${statusLabel(order.status)}`,
-        `Order #${order.id} · ${statusLabel(order.status)}`,
-        `Đơn #${order.id} · ${statusLabel(order.status)}`,
-      ),
-      sub: L(
-        `共 ${count(order.items.length, "item")} · 合计 ${formatPrice(order.total)}`,
-        `${count(order.items.length, "item")} · ${formatPrice(order.total)}`,
-        `${count(order.items.length, "item")} · Tổng ${formatPrice(order.total)}`,
-      ),
-      to: `/order/${order.id}`,
-    })),
-    {
-      id: "studio-shipping",
-      icon: "store",
-      title: L("工作室发货说明", "Studio Shipping Schedule", "Lịch giao hàng của xưởng"),
-      sub: catalog.shop.shipNote,
-      to: "/shop",
-    },
-    {
-      id: "new-season",
-      icon: "sparkles",
-      title: L("全新 100 件工作室现货已上架", "100 Studio Pieces Now Live", "100 sản phẩm thủ công mới đã lên kệ"),
-      sub: L(
-        "涵盖香品与艾草、茶与饮、器物、织物与家居四大分类，欢迎选购。",
-        "Explore fragrance, tea and drinks, objects, textiles, and home goods.",
-        "Khám phá hương thơm, trà, đồ dùng, vải vóc và gia dụng.",
-      ),
-      to: "/shop",
-    },
-  ];
+  useEffect(() => {
+    void refreshNotices();
+  }, [refreshNotices]);
 
-  const unreadCount = notices.filter((n) => !readIds.includes(n.id)).length;
+  const items = user
+    ? notices.map((notice) => ({
+        id: notice.id,
+        icon: notice.id.startsWith("order-") ? "package" : "store",
+        title: locale === "vi" ? notice.titleVi : locale === "en" ? notice.titleEn : notice.titleZh,
+        sub: locale === "vi" ? notice.bodyVi : locale === "en" ? notice.bodyEn : notice.bodyZh,
+        to: notice.link || "/shop",
+        read: notice.read,
+      }))
+    : shipNote
+      ? [{
+          id: "shop-shipping",
+          icon: "store",
+          title: L("发货说明", "Shipping", "Vận chuyển"),
+          sub: shipNote,
+          to: "/service-policy",
+          read: true,
+        }]
+      : [];
+
+  const unreadCount = items.filter((item) => !item.read).length;
+
+  async function open(item: (typeof items)[number]) {
+    if (token && !item.read) {
+      try {
+        await accountApi.readNotices(token, { id: item.id });
+        void refreshNotices();
+      } catch {
+        /* still open the linked page */
+      }
+    }
+    navigate(item.to);
+  }
 
   return (
     <Screen tone="quiet" variant="list" pcWidth="medium">
@@ -61,7 +64,10 @@ export function NotificationsPage() {
           <button
             type="button"
             className="notice-clear-btn pressable"
-            onClick={() => setReadIds(notices.map((n) => n.id))}
+            onClick={() => {
+              if (!token) return;
+              void accountApi.readNotices(token, { all: true }).then(() => refreshNotices());
+            }}
           >
             {L("清除未读", "Clear unread", "Đánh dấu đã đọc")}
           </button>
@@ -69,38 +75,30 @@ export function NotificationsPage() {
       </header>
 
       <p className="notice-summary">
-        {unreadCount > 0
-          ? count(unreadCount, "unread")
-          : t("home.noNotifications")}
+        {unreadCount > 0 ? count(unreadCount, "unread") : t("home.noNotifications")}
       </p>
 
       <div className="glass panel-list notice-list">
-        {notices.map((item) => {
-          const isRead = readIds.includes(item.id);
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`notice-item pressable${isRead ? " is-read" : ""}`}
-              onClick={() => {
-                if (!isRead) setReadIds((prev) => [...prev, item.id]);
-                navigate(item.to);
-              }}
-            >
-              <span className="notice-icon">
-                <Icon name={item.icon} size={17} />
+        {items.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`notice-item pressable${item.read ? " is-read" : ""}`}
+            onClick={() => void open(item)}
+          >
+            <span className="notice-icon">
+              <Icon name={item.icon} size={17} />
+            </span>
+            <span className="notice-body">
+              <span className="notice-item-title">
+                {!item.read ? <span className="notice-dot" aria-hidden="true" /> : null}
+                {item.title}
               </span>
-              <span className="notice-body">
-                <span className="notice-item-title">
-                  {!isRead ? <span className="notice-dot" aria-hidden="true" /> : null}
-                  {item.title}
-                </span>
-                <span className="notice-item-sub">{item.sub}</span>
-              </span>
-              <Icon name="chevron" size={13} className="chevron" />
-            </button>
-          );
-        })}
+              <span className="notice-item-sub">{item.sub}</span>
+            </span>
+            <Icon name="chevron" size={13} className="chevron" />
+          </button>
+        ))}
       </div>
     </Screen>
   );

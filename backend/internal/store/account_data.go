@@ -1,0 +1,632 @@
+package store
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type SavedAddress struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Phone   string `json:"phone"`
+	Address string `json:"address"`
+	Default bool   `json:"default"`
+}
+
+type CartLine struct {
+	ProductID string `json:"productId"`
+	Qty       int    `json:"qty"`
+}
+
+type Notice struct {
+	ID        string `json:"id"`
+	TitleZh   string `json:"titleZh"`
+	TitleEn   string `json:"titleEn"`
+	TitleVi   string `json:"titleVi"`
+	BodyZh    string `json:"bodyZh"`
+	BodyEn    string `json:"bodyEn"`
+	BodyVi    string `json:"bodyVi"`
+	Link      string `json:"link"`
+	Read      bool   `json:"read"`
+	CreatedAt string `json:"createdAt"`
+}
+
+type NamedRef struct {
+	ProductID string `json:"productId"`
+	Name      string `json:"name"`
+	Qty       int    `json:"qty,omitempty"`
+}
+
+type CustomerActivity struct {
+	Addresses []SavedAddress `json:"addresses"`
+	Favorites []NamedRef     `json:"favorites"`
+	Cart      []NamedRef     `json:"cart"`
+	Notices   []Notice       `json:"notices"`
+}
+
+type memoryBook struct {
+	addresses []SavedAddress
+	favorites []string
+	cart      []CartLine
+	notices   []Notice
+	nextAddr  int64
+}
+
+var (
+	bookMu   sync.Mutex
+	memBooks = map[int64]*memoryBook{}
+)
+
+func (s *Store) ensureAccountDataSchema(ctx context.Context) error {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS user_addresses (
+			id BIGINT AUTO_INCREMENT PRIMARY KEY,
+			user_id BIGINT NOT NULL,
+			name VARCHAR(64) NOT NULL,
+			phone VARCHAR(32) NOT NULL,
+			address VARCHAR(255) NOT NULL,
+			is_default TINYINT NOT NULL DEFAULT 0,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			INDEX idx_user_addresses_user (user_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS user_favorites (
+			user_id BIGINT NOT NULL,
+			product_id VARCHAR(40) NOT NULL,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (user_id, product_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS user_cart (
+			user_id BIGINT NOT NULL,
+			product_id VARCHAR(40) NOT NULL,
+			qty INT NOT NULL,
+			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+			PRIMARY KEY (user_id, product_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS user_notices (
+			user_id BIGINT NOT NULL,
+			notice_id VARCHAR(64) NOT NULL,
+			title_zh VARCHAR(160) NOT NULL,
+			title_en VARCHAR(160) NOT NULL,
+			title_vi VARCHAR(160) NOT NULL,
+			body_zh VARCHAR(255) NOT NULL,
+			body_en VARCHAR(255) NOT NULL,
+			body_vi VARCHAR(255) NOT NULL,
+			link VARCHAR(128) NOT NULL DEFAULT '',
+			is_read TINYINT NOT NULL DEFAULT 0,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (user_id, notice_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+	}
+	for _, statement := range statements {
+		if _, err := s.db.ExecContext(ctx, statement); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) ListAddresses(userID int64) ([]SavedAddress, error) {
+	if userID <= 0 {
+		return nil, ErrUnauthorized
+	}
+	if s.db == nil {
+		book := memoryBookOf(userID)
+		out := append([]SavedAddress(nil), book.addresses...)
+		if out == nil {
+			out = []SavedAddress{}
+		}
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, phone, address, is_default FROM user_addresses WHERE user_id = ? ORDER BY is_default DESC, id ASC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SavedAddress{}
+	for rows.Next() {
+		var item SavedAddress
+		var id int64
+		var isDefault int
+		if err := rows.Scan(&id, &item.Name, &item.Phone, &item.Address, &isDefault); err != nil {
+			return nil, err
+		}
+		item.ID = strconv.FormatInt(id, 10)
+		item.Default = isDefault == 1
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveAddress(userID int64, item SavedAddress) (SavedAddress, error) {
+	if userID <= 0 {
+		return SavedAddress{}, ErrUnauthorized
+	}
+	item.Name = strings.TrimSpace(item.Name)
+	item.Phone = strings.TrimSpace(item.Phone)
+	item.Address = strings.TrimSpace(item.Address)
+	if item.Name == "" || item.Address == "" || digits(item.Phone) < 6 {
+		return SavedAddress{}, ErrInvalid
+	}
+	if s.db == nil {
+		return saveMemoryAddress(userID, item), nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	id, _ := strconv.ParseInt(item.ID, 10, 64)
+	if id > 0 {
+		res, err := s.db.ExecContext(ctx, `UPDATE user_addresses SET name = ?, phone = ?, address = ? WHERE id = ? AND user_id = ?`, item.Name, item.Phone, item.Address, id, userID)
+		if err != nil {
+			return SavedAddress{}, err
+		}
+		affected, _ := res.RowsAffected()
+		if affected == 0 {
+			return SavedAddress{}, ErrNotFound
+		}
+	} else {
+		var count int
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_addresses WHERE user_id = ?`, userID).Scan(&count); err != nil {
+			return SavedAddress{}, err
+		}
+		res, err := s.db.ExecContext(ctx, `INSERT INTO user_addresses (user_id, name, phone, address, is_default) VALUES (?, ?, ?, ?, ?)`, userID, item.Name, item.Phone, item.Address, boolToInt(count == 0))
+		if err != nil {
+			return SavedAddress{}, err
+		}
+		id, _ = res.LastInsertId()
+		item.Default = count == 0
+	}
+	var isDefault int
+	if err := s.db.QueryRowContext(ctx, `SELECT name, phone, address, is_default FROM user_addresses WHERE id = ? AND user_id = ?`, id, userID).Scan(&item.Name, &item.Phone, &item.Address, &isDefault); err != nil {
+		return SavedAddress{}, err
+	}
+	item.ID = strconv.FormatInt(id, 10)
+	item.Default = isDefault == 1
+	return item, nil
+}
+
+func (s *Store) SetDefaultAddress(userID int64, id string) error {
+	if userID <= 0 {
+		return ErrUnauthorized
+	}
+	if s.db == nil {
+		bookMu.Lock()
+		defer bookMu.Unlock()
+		book := memBooks[userID]
+		if book == nil {
+			return ErrNotFound
+		}
+		found := false
+		for i := range book.addresses {
+			book.addresses[i].Default = book.addresses[i].ID == id
+			if book.addresses[i].Default {
+				found = true
+			}
+		}
+		if !found {
+			return ErrNotFound
+		}
+		return nil
+	}
+	numericID, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || numericID <= 0 {
+		return ErrNotFound
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := s.db.ExecContext(ctx, `UPDATE user_addresses SET is_default = 0 WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE user_addresses SET is_default = 1 WHERE user_id = ? AND id = ?`, userID, numericID)
+	if err != nil {
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) ListFavorites(userID int64) ([]string, error) {
+	if userID <= 0 {
+		return nil, ErrUnauthorized
+	}
+	if s.db == nil {
+		book := memoryBookOf(userID)
+		out := append([]string(nil), book.favorites...)
+		if out == nil {
+			out = []string{}
+		}
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx, `SELECT product_id FROM user_favorites WHERE user_id = ? ORDER BY created_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ReplaceFavorites(userID int64, ids []string) ([]string, error) {
+	if userID <= 0 {
+		return nil, ErrUnauthorized
+	}
+	clean := uniqueIDs(ids, 200)
+	if s.db == nil {
+		bookMu.Lock()
+		defer bookMu.Unlock()
+		book := ensureMemoryBook(userID)
+		book.favorites = clean
+		return append([]string(nil), clean...), nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_favorites WHERE user_id = ?`, userID); err != nil {
+		return nil, err
+	}
+	for _, id := range clean {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO user_favorites (user_id, product_id) VALUES (?, ?)`, userID, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return clean, nil
+}
+
+func (s *Store) ListCart(userID int64) ([]CartLine, error) {
+	if userID <= 0 {
+		return nil, ErrUnauthorized
+	}
+	if s.db == nil {
+		book := memoryBookOf(userID)
+		out := append([]CartLine(nil), book.cart...)
+		if out == nil {
+			out = []CartLine{}
+		}
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx, `SELECT product_id, qty FROM user_cart WHERE user_id = ? ORDER BY updated_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []CartLine{}
+	for rows.Next() {
+		var line CartLine
+		if err := rows.Scan(&line.ProductID, &line.Qty); err != nil {
+			return nil, err
+		}
+		out = append(out, line)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ReplaceCart(userID int64, lines []CartLine) ([]CartLine, error) {
+	if userID <= 0 {
+		return nil, ErrUnauthorized
+	}
+	clean := normalizeCart(lines)
+	if s.db == nil {
+		bookMu.Lock()
+		defer bookMu.Unlock()
+		book := ensureMemoryBook(userID)
+		book.cart = clean
+		return append([]CartLine(nil), clean...), nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_cart WHERE user_id = ?`, userID); err != nil {
+		return nil, err
+	}
+	for _, line := range clean {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO user_cart (user_id, product_id, qty) VALUES (?, ?, ?)`, userID, line.ProductID, line.Qty); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return clean, nil
+}
+
+func (s *Store) ListNotices(userID int64) ([]Notice, error) {
+	if userID <= 0 {
+		return nil, ErrUnauthorized
+	}
+	if err := s.syncNotices(userID); err != nil {
+		return nil, err
+	}
+	if s.db == nil {
+		book := memoryBookOf(userID)
+		out := append([]Notice(nil), book.notices...)
+		if out == nil {
+			out = []Notice{}
+		}
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx, `SELECT notice_id, title_zh, title_en, title_vi, body_zh, body_en, body_vi, link, is_read, created_at FROM user_notices WHERE user_id = ? ORDER BY created_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Notice{}
+	for rows.Next() {
+		var item Notice
+		var read int
+		var created time.Time
+		if err := rows.Scan(&item.ID, &item.TitleZh, &item.TitleEn, &item.TitleVi, &item.BodyZh, &item.BodyEn, &item.BodyVi, &item.Link, &read, &created); err != nil {
+			return nil, err
+		}
+		item.Read = read == 1
+		item.CreatedAt = formatCustomerTime(created)
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) MarkNoticeRead(userID int64, id string, all bool) error {
+	if userID <= 0 {
+		return ErrUnauthorized
+	}
+	if s.db == nil {
+		bookMu.Lock()
+		defer bookMu.Unlock()
+		book := memBooks[userID]
+		if book == nil {
+			return nil
+		}
+		for i := range book.notices {
+			if all || book.notices[i].ID == id {
+				book.notices[i].Read = true
+			}
+		}
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if all {
+		_, err := s.db.ExecContext(ctx, `UPDATE user_notices SET is_read = 1 WHERE user_id = ?`, userID)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE user_notices SET is_read = 1 WHERE user_id = ? AND notice_id = ?`, userID, strings.TrimSpace(id))
+	return err
+}
+
+func (s *Store) CustomerActivity(userID int64) (CustomerActivity, error) {
+	addresses, err := s.ListAddresses(userID)
+	if err != nil {
+		return CustomerActivity{}, err
+	}
+	favoriteIDs, err := s.ListFavorites(userID)
+	if err != nil {
+		return CustomerActivity{}, err
+	}
+	cart, err := s.ListCart(userID)
+	if err != nil {
+		return CustomerActivity{}, err
+	}
+	notices, err := s.ListNotices(userID)
+	if err != nil {
+		return CustomerActivity{}, err
+	}
+	names := map[string]string{}
+	for _, product := range s.Catalog().Products {
+		names[product.ID] = product.Name
+	}
+	favorites := make([]NamedRef, 0, len(favoriteIDs))
+	for _, id := range favoriteIDs {
+		favorites = append(favorites, NamedRef{ProductID: id, Name: names[id]})
+	}
+	cartView := make([]NamedRef, 0, len(cart))
+	for _, line := range cart {
+		cartView = append(cartView, NamedRef{ProductID: line.ProductID, Name: names[line.ProductID], Qty: line.Qty})
+	}
+	return CustomerActivity{Addresses: addresses, Favorites: favorites, Cart: cartView, Notices: notices}, nil
+}
+
+func (s *Store) syncNotices(userID int64) error {
+	orders := s.OrdersOfUser(userID)
+	shop := s.Catalog().Shop
+	wanted := make([]Notice, 0, len(orders)+1)
+	for _, order := range orders {
+		wanted = append(wanted, noticeForOrder(order))
+	}
+	if strings.TrimSpace(shop.ShipNote) != "" {
+		wanted = append(wanted, Notice{
+			ID:      "shop-shipping",
+			TitleZh: "发货说明",
+			TitleEn: "Shipping",
+			TitleVi: "Vận chuyển",
+			BodyZh:  shop.ShipNote,
+			BodyEn:  shop.ShipNote,
+			BodyVi:  shop.ShipNote,
+			Link:    "/service-policy",
+		})
+	}
+	if s.db == nil {
+		bookMu.Lock()
+		defer bookMu.Unlock()
+		book := ensureMemoryBook(userID)
+		read := map[string]bool{}
+		created := map[string]string{}
+		for _, item := range book.notices {
+			read[item.ID] = item.Read
+			created[item.ID] = item.CreatedAt
+		}
+		now := formatCustomerTime(time.Now())
+		for i := range wanted {
+			wanted[i].Read = read[wanted[i].ID]
+			if created[wanted[i].ID] != "" {
+				wanted[i].CreatedAt = created[wanted[i].ID]
+			} else {
+				wanted[i].CreatedAt = now
+			}
+		}
+		book.notices = wanted
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	for _, item := range wanted {
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO user_notices (user_id, notice_id, title_zh, title_en, title_vi, body_zh, body_en, body_vi, link)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON DUPLICATE KEY UPDATE title_zh = VALUES(title_zh), title_en = VALUES(title_en), title_vi = VALUES(title_vi), body_zh = VALUES(body_zh), body_en = VALUES(body_en), body_vi = VALUES(body_vi), link = VALUES(link)`,
+			userID, item.ID, item.TitleZh, item.TitleEn, item.TitleVi, clipRunes(item.BodyZh, 255), clipRunes(item.BodyEn, 255), clipRunes(item.BodyVi, 255), item.Link,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func noticeForOrder(order Order) Notice {
+	zh, en, vi := "待发出", "Awaiting shipment", "Chờ gửi"
+	switch order.Status {
+	case "shipped":
+		zh, en, vi = "已发出", "Shipped", "Đang giao"
+	case "done":
+		zh, en, vi = "已完成", "Completed", "Đã nhận"
+	}
+	count := 0
+	for _, item := range order.Items {
+		count += item.Qty
+	}
+	return Notice{
+		ID:      "order-" + order.ID,
+		TitleZh: "订单 " + order.ID + " · " + zh,
+		TitleEn: "Order " + order.ID + " · " + en,
+		TitleVi: "Đơn " + order.ID + " · " + vi,
+		BodyZh:  strconv.Itoa(count) + " 件 · ¥" + strconv.Itoa(order.Total),
+		BodyEn:  strconv.Itoa(count) + " items · ¥" + strconv.Itoa(order.Total),
+		BodyVi:  strconv.Itoa(count) + " món · ¥" + strconv.Itoa(order.Total),
+		Link:    "/order/" + order.ID,
+	}
+}
+
+func memoryBookOf(userID int64) memoryBook {
+	bookMu.Lock()
+	defer bookMu.Unlock()
+	book := memBooks[userID]
+	if book == nil {
+		return memoryBook{}
+	}
+	return *book
+}
+
+func ensureMemoryBook(userID int64) *memoryBook {
+	book := memBooks[userID]
+	if book == nil {
+		book = &memoryBook{}
+		memBooks[userID] = book
+	}
+	return book
+}
+
+func saveMemoryAddress(userID int64, item SavedAddress) SavedAddress {
+	bookMu.Lock()
+	defer bookMu.Unlock()
+	book := ensureMemoryBook(userID)
+	if item.ID == "" {
+		book.nextAddr++
+		item.ID = strconv.FormatInt(book.nextAddr, 10)
+		item.Default = len(book.addresses) == 0
+		book.addresses = append(book.addresses, item)
+		return item
+	}
+	for i := range book.addresses {
+		if book.addresses[i].ID == item.ID {
+			item.Default = book.addresses[i].Default
+			book.addresses[i] = item
+			return item
+		}
+	}
+	item.Default = len(book.addresses) == 0
+	book.addresses = append(book.addresses, item)
+	return item
+}
+
+func uniqueIDs(ids []string, limit int) []string {
+	out := make([]string, 0, len(ids))
+	seen := map[string]struct{}{}
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || len(id) > 40 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out
+}
+
+func normalizeCart(lines []CartLine) []CartLine {
+	out := make([]CartLine, 0, len(lines))
+	seen := map[string]int{}
+	for _, line := range lines {
+		id := strings.TrimSpace(line.ProductID)
+		if id == "" || len(id) > 40 || line.Qty < 1 {
+			continue
+		}
+		qty := line.Qty
+		if qty > 99 {
+			qty = 99
+		}
+		if index, ok := seen[id]; ok {
+			next := out[index].Qty + qty
+			if next > 99 {
+				next = 99
+			}
+			out[index].Qty = next
+			continue
+		}
+		seen[id] = len(out)
+		out = append(out, CartLine{ProductID: id, Qty: qty})
+		if len(out) >= 100 {
+			break
+		}
+	}
+	return out
+}
+
+func boolToInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
+}

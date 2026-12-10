@@ -41,6 +41,10 @@ export interface Product {
   summaryEn?: string;
   noteEn?: string;
   seriesEn?: string;
+  nameVi?: string;
+  summaryVi?: string;
+  noteVi?: string;
+  seriesVi?: string;
   seoTitle?: string;
   seoDescription?: string;
   seoKeywords?: string;
@@ -112,6 +116,24 @@ export interface SupportMessage {
 export interface AdminUser {
   id: number;
   username: string;
+}
+
+export interface CustomerActivity {
+  addresses: Array<{ id: string; name: string; phone: string; address: string; default?: boolean }>;
+  favorites: Array<{ productId: string; name: string }>;
+  cart: Array<{ productId: string; name: string; qty: number }>;
+  notices: Array<{ id: string; titleZh: string; read: boolean }>;
+}
+
+export interface CustomerAccount {
+  id: number;
+  phone: string;
+  nickname: string;
+  deviceType: string;
+  ip: string;
+  ipLocation: string;
+  registeredAt: string;
+  lastLoginAt: string;
 }
 
 export interface AuthResponse {

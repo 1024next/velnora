@@ -33,6 +33,10 @@ const draft = reactive({
   seriesEn: "",
   summaryEn: "",
   noteEn: "",
+  nameVi: "",
+  seriesVi: "",
+  summaryVi: "",
+  noteVi: "",
   seoTitle: "",
   seoDescription: "",
   seoKeywords: "",
@@ -67,6 +71,10 @@ function fill(product?: Product) {
   draft.seriesEn = product?.seriesEn ?? "";
   draft.summaryEn = product?.summaryEn ?? "";
   draft.noteEn = product?.noteEn ?? "";
+  draft.nameVi = product?.nameVi ?? "";
+  draft.seriesVi = product?.seriesVi ?? "";
+  draft.summaryVi = product?.summaryVi ?? "";
+  draft.noteVi = product?.noteVi ?? "";
   draft.seoTitle = product?.seoTitle ?? "";
   draft.seoDescription = product?.seoDescription ?? "";
   draft.seoKeywords = product?.seoKeywords ?? "";
@@ -241,6 +249,10 @@ async function save() {
     seriesEn: draft.seriesEn.trim(),
     summaryEn: draft.summaryEn.trim(),
     noteEn: draft.noteEn.trim(),
+    nameVi: draft.nameVi.trim(),
+    seriesVi: draft.seriesVi.trim(),
+    summaryVi: draft.summaryVi.trim(),
+    noteVi: draft.noteVi.trim(),
     seoTitle: draft.seoTitle.trim(),
     seoDescription: draft.seoDescription.trim(),
     seoKeywords: draft.seoKeywords.trim(),
@@ -335,6 +347,22 @@ async function save() {
         </el-form-item>
         <el-form-item :label="t('product.noteEn')">
           <el-input v-model="draft.noteEn" placeholder="English studio note" />
+        </el-form-item>
+      </div>
+
+      <el-divider content-position="left">{{ t("product.viSection") }}</el-divider>
+      <div class="form-grid">
+        <el-form-item :label="t('product.nameVi')">
+          <el-input v-model="draft.nameVi" placeholder="Ví dụ: Nhang hoàng hôn" />
+        </el-form-item>
+        <el-form-item :label="t('product.seriesVi')">
+          <el-input v-model="draft.seriesVi" placeholder="Ví dụ: Bộ sưu tập Studio" />
+        </el-form-item>
+        <el-form-item :label="t('product.summaryVi')">
+          <el-input v-model="draft.summaryVi" placeholder="Mô tả ngắn tiếng Việt" />
+        </el-form-item>
+        <el-form-item :label="t('product.noteVi')">
+          <el-input v-model="draft.noteVi" placeholder="Ghi chú tiếng Việt" />
         </el-form-item>
       </div>
 

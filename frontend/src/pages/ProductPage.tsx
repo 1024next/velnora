@@ -19,8 +19,10 @@ export function ProductPage() {
   const shop = useShopStore((state) => state.catalog.shop);
   const products = useShopStore((state) => state.catalog.products);
   const cart = useShopStore((state) => state.cart);
+  const favorites = useShopStore((state) => state.favorites);
   const token = useShopStore((state) => state.token);
   const addToCart = useShopStore((state) => state.addToCart);
+  const toggleFavorite = useShopStore((state) => state.toggleFavorite);
   const ensureProduct = useShopStore((state) => state.ensureProduct);
 
   const storedProduct = products.find((item) => item.id === id);
@@ -431,6 +433,15 @@ export function ProductPage() {
             {cartTotalCount > 0 ? (
               <span className="pdp-top-badge">{cartTotalCount > 99 ? "99+" : cartTotalCount}</span>
             ) : null}
+          </button>
+          <button
+            type="button"
+            className={`pdp-top-btn pressable${favorites.includes(product.id) ? " active" : ""}`}
+            aria-label={favorites.includes(product.id) ? L("取消收藏", "Remove favorite", "Bỏ lưu") : L("收藏", "Save", "Lưu")}
+            aria-pressed={favorites.includes(product.id)}
+            onClick={() => toggleFavorite(product.id)}
+          >
+            <Icon name="heart" size={17} />
           </button>
           <button
             type="button"

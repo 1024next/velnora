@@ -23,7 +23,7 @@ var (
 	ErrInvalid  = errors.New("请把内容填完整")
 )
 
-const catalogCacheKey = "velnora:catalog"
+const catalogCacheKey = "velnora:catalog:v2"
 
 var categoryLabels = map[string]string{
 	"scent":     "香品与艾草",
@@ -72,6 +72,10 @@ type Product struct {
 	SummaryEn        string   `json:"summaryEn,omitempty"`
 	NoteEn           string   `json:"noteEn,omitempty"`
 	SeriesEn         string   `json:"seriesEn,omitempty"`
+	NameVi           string   `json:"nameVi,omitempty"`
+	SummaryVi        string   `json:"summaryVi,omitempty"`
+	NoteVi           string   `json:"noteVi,omitempty"`
+	SeriesVi         string   `json:"seriesVi,omitempty"`
 	SeoTitle         string   `json:"seoTitle,omitempty"`
 	SeoDescription   string   `json:"seoDescription,omitempty"`
 	SeoKeywords      string   `json:"seoKeywords,omitempty"`
@@ -136,25 +140,45 @@ type Store struct {
 
 func (s *Store) ProductSales() map[string]int {
 	out := map[string]int{}
-	if s.db == nil { return out }
+	if s.db == nil {
+		return out
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	rows, err := s.db.QueryContext(ctx, `SELECT oi.product_id, COALESCE(SUM(oi.qty), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.status IN ('shipped','done') GROUP BY oi.product_id`)
-	if err != nil { return out }
+	if err != nil {
+		return out
+	}
 	defer rows.Close()
-	for rows.Next() { var id string; var n int; if rows.Scan(&id, &n) == nil { out[id] = n } }
+	for rows.Next() {
+		var id string
+		var n int
+		if rows.Scan(&id, &n) == nil {
+			out[id] = n
+		}
+	}
 	return out
 }
 
 func (s *Store) ProductRatings() map[string]float64 {
 	out := map[string]float64{}
-	if s.db == nil { return out }
+	if s.db == nil {
+		return out
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	rows, err := s.db.QueryContext(ctx, `SELECT product_id, AVG(rating) FROM product_reviews GROUP BY product_id`)
-	if err != nil { return out }
+	if err != nil {
+		return out
+	}
 	defer rows.Close()
-	for rows.Next() { var id string; var rating float64; if rows.Scan(&id, &rating) == nil { out[id] = rating } }
+	for rows.Next() {
+		var id string
+		var rating float64
+		if rows.Scan(&id, &rating) == nil {
+			out[id] = rating
+		}
+	}
 	return out
 }
 
@@ -360,9 +384,9 @@ func (s *Store) seedIfEmpty(ctx context.Context) error {
 		imagesJSON, _ := json.Marshal(p.Images)
 		_, err := s.db.ExecContext(
 			ctx,
-			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en, seo_title, seo_description, seo_keywords, seo_title_en, seo_description_en, seo_keywords_en)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.ID, p.Name, p.Category, p.CategoryLabel, p.Price, p.Unit, p.Series, p.Summary, p.Note, p.Spec, p.Origin, p.Scent, p.Stock, p.Burn, p.Featured, p.PairsWith, p.Image, string(imagesJSON), p.NameEn, p.SeriesEn, p.SummaryEn, p.NoteEn, p.SeoTitle, p.SeoDescription, p.SeoKeywords, p.SeoTitleEn, p.SeoDescriptionEn, p.SeoKeywordsEn,
+			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en, name_vi, series_vi, summary_vi, note_vi, seo_title, seo_description, seo_keywords, seo_title_en, seo_description_en, seo_keywords_en)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ID, p.Name, p.Category, p.CategoryLabel, p.Price, p.Unit, p.Series, p.Summary, p.Note, p.Spec, p.Origin, p.Scent, p.Stock, p.Burn, p.Featured, p.PairsWith, p.Image, string(imagesJSON), p.NameEn, p.SeriesEn, p.SummaryEn, p.NoteEn, p.NameVi, p.SeriesVi, p.SummaryVi, p.NoteVi, p.SeoTitle, p.SeoDescription, p.SeoKeywords, p.SeoTitleEn, p.SeoDescriptionEn, p.SeoKeywordsEn,
 		)
 		if err != nil {
 			return err
@@ -380,11 +404,11 @@ func (s *Store) seedDemoProductsIfMissing(ctx context.Context) error {
 	for _, p := range seedDemoProductsFromCatalog() {
 		imagesJSON, _ := json.Marshal(p.Images)
 		_, err := tx.ExecContext(ctx,
-			`INSERT IGNORE INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en, seo_title, seo_description, seo_keywords, seo_title_en, seo_description_en, seo_keywords_en)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT IGNORE INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en, name_vi, series_vi, summary_vi, note_vi, seo_title, seo_description, seo_keywords, seo_title_en, seo_description_en, seo_keywords_en)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Name, p.Category, p.CategoryLabel, p.Price, p.Unit, p.Series, p.Summary, p.Note, p.Spec, p.Origin, p.Scent,
 			p.Stock, p.Burn, p.Featured, p.PairsWith, p.Image, string(imagesJSON), p.NameEn, p.SeriesEn, p.SummaryEn, p.NoteEn,
-			p.SeoTitle, p.SeoDescription, p.SeoKeywords, p.SeoTitleEn, p.SeoDescriptionEn, p.SeoKeywordsEn)
+			p.NameVi, p.SeriesVi, p.SummaryVi, p.NoteVi, p.SeoTitle, p.SeoDescription, p.SeoKeywords, p.SeoTitleEn, p.SeoDescriptionEn, p.SeoKeywordsEn)
 		if err != nil {
 			return err
 		}
@@ -452,7 +476,7 @@ func (s *Store) Catalog() Catalog {
 
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, ''), IFNULL(seo_title, ''), IFNULL(seo_description, ''), IFNULL(seo_keywords, ''), IFNULL(seo_title_en, ''), IFNULL(seo_description_en, ''), IFNULL(seo_keywords_en, '')
+		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, ''), IFNULL(name_vi, ''), IFNULL(series_vi, ''), IFNULL(summary_vi, ''), IFNULL(note_vi, ''), IFNULL(seo_title, ''), IFNULL(seo_description, ''), IFNULL(seo_keywords, ''), IFNULL(seo_title_en, ''), IFNULL(seo_description_en, ''), IFNULL(seo_keywords_en, '')
 		 FROM products ORDER BY featured DESC, created_at ASC`,
 	)
 	if err == nil {
@@ -464,7 +488,7 @@ func (s *Store) Catalog() Catalog {
 				&p.ID, &p.Name, &p.Category, &p.CategoryLabel, &p.Price, &p.Unit,
 				&p.Series, &p.Summary, &p.Note, &p.Spec, &p.Origin, &p.Scent,
 				&p.Stock, &p.Burn, &p.Featured, &p.PairsWith, &p.Image,
-				&imagesRaw, &p.NameEn, &p.SeriesEn, &p.SummaryEn, &p.NoteEn,
+				&imagesRaw, &p.NameEn, &p.SeriesEn, &p.SummaryEn, &p.NoteEn, &p.NameVi, &p.SeriesVi, &p.SummaryVi, &p.NoteVi,
 				&p.SeoTitle, &p.SeoDescription, &p.SeoKeywords,
 				&p.SeoTitleEn, &p.SeoDescriptionEn, &p.SeoKeywordsEn,
 			); scanErr == nil {
@@ -505,14 +529,14 @@ func (s *Store) Product(id string) (Product, error) {
 	var imagesRaw string
 	err := s.db.QueryRowContext(
 		ctx,
-		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, ''), IFNULL(seo_title, ''), IFNULL(seo_description, ''), IFNULL(seo_keywords, ''), IFNULL(seo_title_en, ''), IFNULL(seo_description_en, ''), IFNULL(seo_keywords_en, '')
+		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, ''), IFNULL(name_vi, ''), IFNULL(series_vi, ''), IFNULL(summary_vi, ''), IFNULL(note_vi, ''), IFNULL(seo_title, ''), IFNULL(seo_description, ''), IFNULL(seo_keywords, ''), IFNULL(seo_title_en, ''), IFNULL(seo_description_en, ''), IFNULL(seo_keywords_en, '')
 		 FROM products WHERE id = ?`,
 		id,
 	).Scan(
 		&p.ID, &p.Name, &p.Category, &p.CategoryLabel, &p.Price, &p.Unit,
 		&p.Series, &p.Summary, &p.Note, &p.Spec, &p.Origin, &p.Scent,
 		&p.Stock, &p.Burn, &p.Featured, &p.PairsWith, &p.Image,
-		&imagesRaw, &p.NameEn, &p.SeriesEn, &p.SummaryEn, &p.NoteEn,
+		&imagesRaw, &p.NameEn, &p.SeriesEn, &p.SummaryEn, &p.NoteEn, &p.NameVi, &p.SeriesVi, &p.SummaryVi, &p.NoteVi,
 		&p.SeoTitle, &p.SeoDescription, &p.SeoKeywords,
 		&p.SeoTitleEn, &p.SeoDescriptionEn, &p.SeoKeywordsEn,
 	)
@@ -916,12 +940,12 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		}
 		_, err := tx.ExecContext(
 			ctx,
-			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en, seo_title, seo_description, seo_keywords, seo_title_en, seo_description_en, seo_keywords_en)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en, name_vi, series_vi, summary_vi, note_vi, seo_title, seo_description, seo_keywords, seo_title_en, seo_description_en, seo_keywords_en)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			product.ID, product.Name, product.Category, product.CategoryLabel, product.Price, product.Unit,
 			product.Series, product.Summary, product.Note, product.Spec, product.Origin, product.Scent,
 			product.Stock, product.Burn, product.Featured, product.PairsWith, product.Image,
-			string(imagesJSON), product.NameEn, product.SeriesEn, product.SummaryEn, product.NoteEn,
+			string(imagesJSON), product.NameEn, product.SeriesEn, product.SummaryEn, product.NoteEn, product.NameVi, product.SeriesVi, product.SummaryVi, product.NoteVi,
 			product.SeoTitle, product.SeoDescription, product.SeoKeywords,
 			product.SeoTitleEn, product.SeoDescriptionEn, product.SeoKeywordsEn,
 		)
@@ -933,12 +957,12 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		res, err := tx.ExecContext(
 			ctx,
 			`UPDATE products
-			 SET name=?, category=?, category_label=?, price=?, unit=?, series=?, summary=?, note=?, spec=?, origin=?, scent=?, stock=?, burn=?, featured=?, pairs_with=?, image=?, images=?, name_en=?, series_en=?, summary_en=?, note_en=?, seo_title=?, seo_description=?, seo_keywords=?, seo_title_en=?, seo_description_en=?, seo_keywords_en=?
+			 SET name=?, category=?, category_label=?, price=?, unit=?, series=?, summary=?, note=?, spec=?, origin=?, scent=?, stock=?, burn=?, featured=?, pairs_with=?, image=?, images=?, name_en=?, series_en=?, summary_en=?, note_en=?, name_vi=?, series_vi=?, summary_vi=?, note_vi=?, seo_title=?, seo_description=?, seo_keywords=?, seo_title_en=?, seo_description_en=?, seo_keywords_en=?
 			 WHERE id=?`,
 			product.Name, product.Category, product.CategoryLabel, product.Price, product.Unit,
 			product.Series, product.Summary, product.Note, product.Spec, product.Origin, product.Scent,
 			product.Stock, product.Burn, product.Featured, product.PairsWith, product.Image,
-			string(imagesJSON), product.NameEn, product.SeriesEn, product.SummaryEn, product.NoteEn,
+			string(imagesJSON), product.NameEn, product.SeriesEn, product.SummaryEn, product.NoteEn, product.NameVi, product.SeriesVi, product.SummaryVi, product.NoteVi,
 			product.SeoTitle, product.SeoDescription, product.SeoKeywords,
 			product.SeoTitleEn, product.SeoDescriptionEn, product.SeoKeywordsEn,
 			product.ID,

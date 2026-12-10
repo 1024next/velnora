@@ -6,6 +6,8 @@ import { AppRoutes } from "./router";
 export function App() {
   const refreshCatalog = useShopStore((state) => state.refreshCatalog);
   const refreshOrders = useShopStore((state) => state.refreshOrders);
+  const refreshNotices = useShopStore((state) => state.refreshNotices);
+  const refreshPrivate = useShopStore((state) => state.refreshPrivate);
   const refreshMe = useShopStore((state) => state.refreshMe);
   const locale = useShopStore((state) => state.locale);
 
@@ -15,10 +17,12 @@ export function App() {
 
   useEffect(() => {
     void refreshMe();
+    void refreshPrivate();
     const sync = () => {
       if (document.visibilityState !== "visible") return;
       void refreshCatalog();
       void refreshOrders();
+      void refreshNotices();
     };
     sync();
     const timer = window.setInterval(sync, 60000);
@@ -29,7 +33,7 @@ export function App() {
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [refreshCatalog, refreshOrders, refreshMe]);
+  }, [refreshCatalog, refreshNotices, refreshOrders, refreshPrivate, refreshMe]);
 
   return (
     <BrowserRouter>

@@ -26,6 +26,15 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, order)
 }
 
+func (s *Server) myOrders(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.customerFromRequest(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "请先登录")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.store.OrdersOfUser(user.ID))
+}
+
 func (s *Server) order(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.customerFromRequest(r)
 	if !ok {

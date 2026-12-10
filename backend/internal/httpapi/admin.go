@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
+	"strconv"
 
 	"velnora/backend/internal/store"
 )
@@ -84,4 +86,36 @@ func (s *Server) adminUpdateShop(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) adminUsers(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.store.ListAdmins())
+}
+
+func (s *Server) adminCustomers(w http.ResponseWriter, _ *http.Request) {
+	list, err := s.store.ListCustomers()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "加载客户失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) adminUpdateCustomer(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusNotFound, "没有找到")
+		return
+	}
+	var body UpdateCustomerRequest
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "请把客户信息填完整")
+		return
+	}
+	saved, err := s.store.UpdateCustomer(id, body.Phone, body.Nickname, body.Password)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeStoreError(w, err)
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, saved)
 }

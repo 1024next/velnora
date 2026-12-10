@@ -12,7 +12,7 @@ func (s *Server) userLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "请填写手机号和密码")
 		return
 	}
-	token, user, err := s.store.LoginCustomer(body.Phone, body.Password)
+	token, user, err := s.store.LoginCustomer(body.Phone, body.Password, clientAccess(r))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, err.Error())
 		return
@@ -26,7 +26,7 @@ func (s *Server) userRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "请填写注册信息")
 		return
 	}
-	token, user, err := s.store.RegisterCustomer(body.Phone, body.Password, body.Nickname)
+	token, user, err := s.store.RegisterCustomer(body.Phone, body.Password, body.Nickname, clientAccess(r))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

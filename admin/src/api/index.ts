@@ -11,6 +11,8 @@ export { categories, statusLabel } from "./types";
 export type {
   AdminUser,
   AuthResponse,
+  CustomerAccount,
+  CustomerActivity,
   Catalog,
   Category,
   Order,
@@ -30,6 +32,9 @@ export const api = {
   logout: adminAuthApi.logout,
   me: adminAuthApi.me,
   users: adminUsersApi.list,
+  customers: adminUsersApi.customers,
+  updateCustomer: adminUsersApi.updateCustomer,
+  customerActivity: adminUsersApi.activity,
   catalog: adminCatalogApi.get,
   updateShop: adminCatalogApi.updateShop,
   products: adminProductsApi.list,

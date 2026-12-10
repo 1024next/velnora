@@ -42,6 +42,10 @@ export function useI18n() {
   const catLabel = (category: Category): string => t(`cat.${category}` as MessageKey);
   const statusLabel = (status: OrderStatus): string => t(`orders.status.${status}` as MessageKey);
   const productText = (product: Product, field: "name" | "summary" | "note" | "series"): string => {
+    if (locale === "vi") {
+      const viText = field === "name" ? product.nameVi : field === "summary" ? product.summaryVi : field === "note" ? product.noteVi : product.seriesVi;
+      if (viText) return viText;
+    }
     if (locale === "en" || locale === "vi") {
       if (field === "name" && product.nameEn) return product.nameEn;
       if (field === "summary" && product.summaryEn) return product.summaryEn;

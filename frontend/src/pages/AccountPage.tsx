@@ -21,10 +21,17 @@ export function AccountPage() {
   const navigate = useNavigate();
   const { locale, setLocale, t, L } = useI18n();
   const orders = useShopStore((state) => state.orders);
+  const favorites = useShopStore((state) => state.favorites);
   const catalog = useShopStore((state) => state.catalog);
   const user = useShopStore((state) => state.user);
   const logout = useShopStore((state) => state.logout);
+  const updateProfile = useShopStore((state) => state.updateProfile);
   const [studio, setStudio] = useState(false);
+  const [profileName, setProfileName] = useState("");
+  const [profilePhone, setProfilePhone] = useState("");
+  const [profilePassword, setProfilePassword] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [profileSaving, setProfileSaving] = useState(false);
   const [accountSheet, setAccountSheet] = useState(false);
   const [langSheet, setLangSheet] = useState(false);
 
@@ -39,7 +46,17 @@ export function AccountPage() {
         <button
           type="button"
           className="glass account-profile pressable"
-          onClick={() => (user ? setAccountSheet(true) : navigate("/login", { state: { from: "/account" } }))}
+          onClick={() => {
+            if (!user) {
+              navigate("/login", { state: { from: "/account" } });
+              return;
+            }
+            setProfileName(user.nickname);
+            setProfilePhone(user.phone);
+            setProfilePassword("");
+            setProfileError("");
+            setAccountSheet(true);
+          }}
         >
           <VelnoraMark size={36} />
           <span className="account-profile-copy">
@@ -80,6 +97,13 @@ export function AccountPage() {
             title={t("account.address")}
             chevron
             onClick={() => navigate("/address")}
+          />
+          <Row
+            icon="heart"
+            title={t("account.myFavorites")}
+            value={favorites.length > 0 ? String(favorites.length) : undefined}
+            chevron
+            onClick={() => navigate("/favorites")}
           />
           <Row
             icon="globe"
@@ -149,9 +173,44 @@ export function AccountPage() {
             <p className="statement">{user.nickname}</p>
             <p className="note">{maskPhone(user.phone)}</p>
           </div>
-          <div className="glass panel-list">
-            <Row icon="person" title={t("auth.phone")} value={user.phone} />
-          </div>
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!profileName.trim() || profilePhone.trim().length < 6) {
+                setProfileError(L("请填写昵称和手机号", "Enter a nickname and phone number", "Nhập biệt danh và số điện thoại"));
+                return;
+              }
+              if (profilePassword && profilePassword.length < 6) {
+                setProfileError(L("密码至少 6 位", "Password must be at least 6 characters", "Mật khẩu cần ít nhất 6 ký tự"));
+                return;
+              }
+              setProfileSaving(true);
+              void updateProfile(profileName.trim(), profilePhone.trim(), profilePassword)
+                .then(() => {
+                  setProfilePassword("");
+                  setProfileError("");
+                })
+                .catch((cause: unknown) => {
+                  setProfileError(cause instanceof Error ? cause.message : L("保存失败", "Save failed", "Lưu không thành công"));
+                })
+                .finally(() => setProfileSaving(false));
+            }}
+          >
+            <Field label={L("昵称", "Nickname", "Biệt danh")} value={profileName} onChange={setProfileName} />
+            <Field label={t("auth.phone")} value={profilePhone} onChange={setProfilePhone} inputMode="tel" />
+            <Field
+              label={L("新密码", "New password", "Mật khẩu mới")}
+              value={profilePassword}
+              onChange={setProfilePassword}
+              type="password"
+              placeholder={L("留空则不修改", "Leave blank to keep it", "Để trống nếu không đổi")}
+            />
+            {profileError ? <p className="form-error">{profileError}</p> : null}
+            <button type="submit" className="primary pressable" disabled={profileSaving}>
+              {L("保存资料", "Save profile", "Lưu hồ sơ")}
+            </button>
+          </form>
           <button
             type="button"
             className="primary pressable"
@@ -200,7 +259,7 @@ export function AccountPage() {
 
 export function FavoritesPage() {
   const navigate = useNavigate();
-  const { t, L } = useI18n();
+  const { t, L, productText } = useI18n();
   const favorites = useShopStore((state) => state.favorites);
   const products = useShopStore((state) => state.catalog.products);
   const items = favorites
@@ -228,8 +287,8 @@ export function FavoritesPage() {
               key={product.id}
               icon={iconFor(product.category)}
               image={product.image}
-              title={product.name}
-              sub={`${product.summary} · ${L(`剩 ${product.stock}`, `${product.stock} left`, `Còn ${product.stock}`)}`}
+              title={productText(product, "name")}
+              sub={`${productText(product, "summary")} · ${L(`剩 ${product.stock}`, `${product.stock} left`, `Còn ${product.stock}`)}`}
               value={formatYuan(product.price)}
               muted={product.stock <= 0}
               chevron
@@ -262,15 +321,19 @@ export function AddressPage() {
     address && item.name === address.name && item.phone === address.phone && item.address === address.address,
   );
 
-  function save() {
+  async function save() {
     if (!name.trim() || !place.trim() || phone.replace(/\D/g, "").length < 6) {
       setError(t("checkout.errMissing"));
       return;
     }
-    saveAddress({ ...(editingId ? { id: editingId } : {}), name: name.trim(), phone: phone.trim(), address: place.trim() });
-    setIsAdding(false);
-    setEditingId(null);
-    setName(""); setPhone(""); setPlace(""); setError("");
+    try {
+      await saveAddress({ ...(editingId ? { id: editingId } : {}), name: name.trim(), phone: phone.trim(), address: place.trim() });
+      setIsAdding(false);
+      setEditingId(null);
+      setName(""); setPhone(""); setPlace(""); setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("checkout.errMissing"));
+    }
   }
 
   function edit(item: typeof addresses[number]) {

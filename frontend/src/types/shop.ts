@@ -41,6 +41,10 @@ export interface Product {
   summaryEn?: string;
   noteEn?: string;
   seriesEn?: string;
+  nameVi?: string;
+  summaryVi?: string;
+  noteVi?: string;
+  seriesVi?: string;
   seoTitle?: string;
   seoDescription?: string;
   seoKeywords?: string;
@@ -127,6 +131,20 @@ export interface Address {
   name: string;
   phone: string;
   address: string;
+  default?: boolean;
+}
+
+export interface Notice {
+  id: string;
+  titleZh: string;
+  titleEn: string;
+  titleVi: string;
+  bodyZh: string;
+  bodyEn: string;
+  bodyVi: string;
+  link: string;
+  read: boolean;
+  createdAt: string;
 }
 
 export interface CustomerUser {
