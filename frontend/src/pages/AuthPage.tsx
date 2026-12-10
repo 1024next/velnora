@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
-import { IconButton, Screen } from "../components/ui";
+import { IconButton, LoadingMark, Screen } from "../components/ui";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 
@@ -185,7 +185,8 @@ export function AuthPage() {
 
         {error ? <p className="auth-error">{error}</p> : null}
 
-        <button type="submit" className="auth-submit pressable" disabled={pending}>
+        <button type="submit" className="auth-submit pressable" disabled={pending} aria-busy={pending}>
+          {pending ? <LoadingMark /> : null}
           {pending
             ? mode === "login"
               ? t("auth.loggingIn")

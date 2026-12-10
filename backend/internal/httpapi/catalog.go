@@ -21,7 +21,7 @@ type paginatedProducts struct {
 	HasMore  bool            `json:"hasMore"`
 }
 
-func paginateProducts(r *http.Request, list []store.Product, lang string) paginatedProducts {
+func paginateProducts(r *http.Request, list []store.Product, lang string, sales map[string]int, ratings map[string]float64) paginatedProducts {
 	q := r.URL.Query()
 	page, _ := strconv.Atoi(q.Get("page"))
 	if page < 1 {
@@ -53,14 +53,21 @@ func paginateProducts(r *http.Request, list []store.Product, lang string) pagina
 		filtered = append(filtered, p)
 	}
 
-	switch sortBy {
-	case "price-asc":
-		sort.SliceStable(filtered, func(i, j int) bool { return filtered[i].Price < filtered[j].Price })
-	case "price-desc":
-		sort.SliceStable(filtered, func(i, j int) bool { return filtered[i].Price > filtered[j].Price })
-	case "stock-desc":
-		sort.SliceStable(filtered, func(i, j int) bool { return filtered[i].Stock > filtered[j].Stock })
-	}
+	sortKeys := strings.Split(sortBy, ",")
+	sort.SliceStable(filtered, func(i, j int) bool {
+		for _, key := range sortKeys {
+			var left, right float64
+			switch key {
+			case "price-asc": left, right = -float64(filtered[i].Price), -float64(filtered[j].Price)
+			case "price-desc": left, right = float64(filtered[i].Price), float64(filtered[j].Price)
+			case "sales-desc": left, right = float64(sales[filtered[i].ID]), float64(sales[filtered[j].ID])
+			case "rating-desc": left, right = ratings[filtered[i].ID], ratings[filtered[j].ID]
+			default: continue
+			}
+			if left != right { return left > right }
+		}
+		return false
+	})
 
 	total := len(filtered)
 	start := (page - 1) * pageSize
@@ -87,7 +94,8 @@ func paginateProducts(r *http.Request, list []store.Product, lang string) pagina
 func (s *Server) catalog(w http.ResponseWriter, r *http.Request) {
 	lang := requestLocale(r)
 	cat := s.store.Catalog()
-	paged := paginateProducts(r, cat.Products, lang)
+	sales, ratings := s.productSortMetrics(r)
+	paged := paginateProducts(r, cat.Products, lang, sales, ratings)
 	writeJSON(w, http.StatusOK, CatalogResponse{
 		Shop: cat.Shop, Week: cat.Week, Products: paged.Items,
 		Total: paged.Total, Page: paged.Page, PageSize: paged.PageSize, HasMore: paged.HasMore,
@@ -96,8 +104,23 @@ func (s *Server) catalog(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) products(w http.ResponseWriter, r *http.Request) {
 	lang := requestLocale(r)
-	paged := paginateProducts(r, s.store.Catalog().Products, lang)
+	sales, ratings := s.productSortMetrics(r)
+	paged := paginateProducts(r, s.store.Catalog().Products, lang, sales, ratings)
 	writeJSON(w, http.StatusOK, paged)
+}
+
+func (s *Server) productSortMetrics(r *http.Request) (map[string]int, map[string]float64) {
+	var sales map[string]int
+	var ratings map[string]float64
+	for _, key := range strings.Split(r.URL.Query().Get("sort"), ",") {
+		switch key {
+		case "sales-desc":
+			if sales == nil { sales = s.store.ProductSales() }
+		case "rating-desc":
+			if ratings == nil { ratings = s.store.ProductRatings() }
+		}
+	}
+	return sales, ratings
 }
 
 func (s *Server) product(w http.ResponseWriter, r *http.Request) {

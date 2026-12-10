@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
-import { IconButton, Screen } from "../components/ui";
+import { IconButton, LoadingMark, Screen } from "../components/ui";
 import { supportApi, type SupportMessage } from "../api";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
@@ -49,6 +49,7 @@ export function SupportPage() {
   };
 
   const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([welcomeMsg]);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -89,19 +90,20 @@ export function SupportPage() {
 
   async function send(text: string) {
     const clean = text.trim();
-    if (!clean) return;
+    if (!clean || sending) return;
+    setSending(true);
     setInput("");
     try {
       const created = await supportApi.send(sessionId.current, clean, token || undefined);
-        setMessages((prev) => [
-          ...prev,
-          { id: `srv-${created.id}`, role: "user", text: created.content, time: created.createdAt.slice(-5) || nowTime() },
-        ]);
-        return;
+      setMessages((prev) => [
+        ...prev,
+        { id: `srv-${created.id}`, role: "user", text: created.content, time: created.createdAt.slice(-5) || nowTime() },
+      ]);
     } catch {
-      /* fallback below */
+      setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: clean, time: nowTime() }]);
+    } finally {
+      setSending(false);
     }
-    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: clean, time: nowTime() }]);
   }
 
   return (
@@ -128,8 +130,9 @@ export function SupportPage() {
               className="support-send-btn pressable"
               aria-label={L("发送", "Send", "Gửi")}
               disabled={!input.trim()}
+              aria-busy={sending}
             >
-              <Icon name="send" size={16} />
+              {sending ? <LoadingMark /> : <Icon name="send" size={16} />}
             </button>
           </div>
         </form>

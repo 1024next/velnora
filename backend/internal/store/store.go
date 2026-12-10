@@ -134,6 +134,30 @@ type Store struct {
 	orders  []Order
 }
 
+func (s *Store) ProductSales() map[string]int {
+	out := map[string]int{}
+	if s.db == nil { return out }
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx, `SELECT oi.product_id, COALESCE(SUM(oi.qty), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.status IN ('shipped','done') GROUP BY oi.product_id`)
+	if err != nil { return out }
+	defer rows.Close()
+	for rows.Next() { var id string; var n int; if rows.Scan(&id, &n) == nil { out[id] = n } }
+	return out
+}
+
+func (s *Store) ProductRatings() map[string]float64 {
+	out := map[string]float64{}
+	if s.db == nil { return out }
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx, `SELECT product_id, AVG(rating) FROM product_reviews GROUP BY product_id`)
+	if err != nil { return out }
+	defer rows.Close()
+	for rows.Next() { var id string; var rating float64; if rows.Scan(&id, &rating) == nil { out[id] = rating } }
+	return out
+}
+
 func defaultCatalog() Catalog {
 	return Catalog{
 		Shop: Shop{

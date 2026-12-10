@@ -4,7 +4,7 @@ import { Icon } from "../components/Icon";
 import { ProductGallery } from "../components/product/ProductGallery";
 import { ProductLightbox } from "../components/product/ProductLightbox";
 import { SmartImage } from "../components/SmartImage";
-import { BackToTop, IconButton, Row, Screen, SectionLabel, Sheet } from "../components/ui";
+import { BackToTop, IconButton, LoadingMark, Row, Screen, SectionLabel, Sheet } from "../components/ui";
 import { reviewApi } from "../api";
 import { useI18n } from "../lib/i18n";
 import { resolveAbsoluteUrl, resolveSiteOrigin, usePageSeo } from "../lib/seo";
@@ -674,7 +674,9 @@ export function ProductPage() {
               type="submit"
               className="primary pressable"
               disabled={reviewPending || !reviewText.trim()}
+              aria-busy={reviewPending}
             >
+              {reviewPending ? <LoadingMark /> : null}
               {reviewPending
                 ? L("正在提交...", "Submitting...", "Đang gửi...")
                 : L("提交评价", "Submit Review", "Gửi đánh giá")}

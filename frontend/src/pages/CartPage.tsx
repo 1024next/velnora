@@ -163,9 +163,6 @@ export function CartPage() {
                           : L("从口袋里拿掉", "Remove from bag", "Xóa khỏi giỏ")}
                       </span>
                     </span>
-                    {line.product ? (
-                      <span className="row-value">{formatYuan(line.product.price * line.qty)}</span>
-                    ) : null}
                   </button>
                   <button
                     type="button"
@@ -173,6 +170,7 @@ export function CartPage() {
                     aria-label={L("修改数量", "Edit quantity", "Đổi số lượng")}
                     onClick={() => setEditing(line.productId)}
                   >
+                    {line.product ? <span className="row-value">{formatYuan(line.product.price * line.qty)}</span> : null}
                     <Icon name="chevron" size={14} className="chevron" />
                   </button>
                 </div>

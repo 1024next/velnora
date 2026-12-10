@@ -12,6 +12,7 @@ interface ShopState {
   orders: Order[];
   favorites: string[];
   address: Address | null;
+  addresses: Address[];
   token: string;
   user: CustomerUser | null;
   locale: Locale;
@@ -28,6 +29,7 @@ interface ShopState {
   setQty: (productId: string, qty: number) => void;
   toggleFavorite: (productId: string) => void;
   saveAddress: (address: Address) => void;
+  selectAddress: (address: Address) => void;
   placeOrder: (contact: Contact, productIds?: string[]) => Promise<Order>;
   confirmReceipt: (orderId: string) => Promise<void>;
 }
@@ -66,6 +68,7 @@ export const useShopStore = create<ShopState>()(
       orders: [],
       favorites: [],
       address: null,
+      addresses: [],
       token: "",
       user: null,
       locale: initialLocale,
@@ -236,7 +239,20 @@ export const useShopStore = create<ShopState>()(
         }));
       },
 
-      saveAddress: (address) => set({ address }),
+      saveAddress: (address) => set((state) => {
+        const id = address.id ?? crypto.randomUUID();
+        const next = { ...address, id };
+        const currentAddresses = state.addresses.length > 0
+          ? state.addresses
+          : state.address ? [{ ...state.address, id: state.address.id ?? "legacy-default" }] : [];
+        const addresses = currentAddresses.some((item) => item.id === id)
+          ? currentAddresses.map((item) => item.id === id ? next : item)
+          : [...currentAddresses, next];
+        const isCurrent = state.address?.id === id || (id === "legacy-default" && state.address?.id == null);
+        return { address: !state.address || isCurrent ? next : state.address, addresses };
+      }),
+
+      selectAddress: (address) => set({ address }),
 
       toggleFavorite: (productId) =>
         set((state) => ({
@@ -255,10 +271,20 @@ export const useShopStore = create<ShopState>()(
           contact,
           token,
         );
+        const currentAddress = get().address;
+        const addressId = currentAddress?.id ?? (currentAddress ? "legacy-default" : crypto.randomUUID());
+        const savedAddress = { id: addressId, name: contact.name, phone: contact.phone, address: contact.address };
+        const currentAddresses = get().addresses.length > 0
+          ? get().addresses
+          : currentAddress ? [{ ...currentAddress, id: addressId }] : [];
+        const addresses = currentAddresses.some((item) => item.id === addressId)
+          ? currentAddresses.map((item) => item.id === addressId ? savedAddress : item)
+          : [...currentAddresses, savedAddress];
         set({
           orders: [data, ...orders.filter((order) => order.id !== data.id)],
           cart: selected ? cart.filter((line) => !selected.has(line.productId)) : [],
-          address: { name: contact.name, phone: contact.phone, address: contact.address },
+          address: savedAddress,
+          addresses,
         });
         void refreshCatalog();
         return data;
@@ -272,6 +298,7 @@ export const useShopStore = create<ShopState>()(
         orders: state.orders,
         favorites: state.favorites,
         address: state.address,
+        addresses: state.addresses,
         token: state.token,
         user: state.user,
         locale: state.locale,

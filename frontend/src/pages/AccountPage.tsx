@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { Field, Figure, IconButton, PrimaryDock, Row, Screen, Sheet, TabBar } from "../components/ui";
 import { formatYuan, iconFor } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 import { PwaInstallRow } from "../components/PwaInstallRow";
+import { AddressMapPicker } from "../components/AddressMapPicker";
 
 function maskPhone(phone: string) {
   if (phone.length >= 7) {
@@ -271,33 +273,65 @@ export function FavoritesPage() {
 
 export function AddressPage() {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const location = useLocation();
+  const { t, L } = useI18n();
   const address = useShopStore((state) => state.address);
+  const savedAddresses = useShopStore((state) => state.addresses);
+  const addresses = savedAddresses.length > 0 ? savedAddresses : address ? [{ ...address, id: address.id ?? "legacy-default" }] : [];
   const saveAddress = useShopStore((state) => state.saveAddress);
-  const [name, setName] = useState(address?.name ?? "");
-  const [phone, setPhone] = useState(address?.phone ?? "");
-  const [place, setPlace] = useState(address?.address ?? "");
+  const selectAddress = useShopStore((state) => state.selectAddress);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(addresses.length === 0);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [place, setPlace] = useState("");
   const [error, setError] = useState("");
+  const backTo = (location.state as { from?: string } | null)?.from ?? "/account";
+  const isSelectedAddress = (item: typeof addresses[number]) => item.id === address?.id || Boolean(
+    address && item.name === address.name && item.phone === address.phone && item.address === address.address,
+  );
 
   function save() {
     if (!name.trim() || !place.trim() || phone.replace(/\D/g, "").length < 6) {
       setError(t("checkout.errMissing"));
       return;
     }
-    saveAddress({ name: name.trim(), phone: phone.trim(), address: place.trim() });
-    navigate("/account");
+    saveAddress({ ...(editingId ? { id: editingId } : {}), name: name.trim(), phone: phone.trim(), address: place.trim() });
+    setIsAdding(false);
+    setEditingId(null);
+    setName(""); setPhone(""); setPlace(""); setError("");
+  }
+
+  function edit(item: typeof addresses[number]) {
+    setEditingId(item.id ?? null); setName(item.name); setPhone(item.phone); setPlace(item.address); setIsAdding(true); setError("");
+  }
+
+  function addNew() {
+    setEditingId(null); setName(""); setPhone(""); setPlace(""); setIsAdding(true); setError("");
   }
 
   return (
-    <Screen tone="quiet" variant="list" pcWidth="medium" dock={<PrimaryDock label={t("account.saveAddress")} onClick={save} />}>
+    <Screen tone="quiet" variant="list" pcWidth="medium" dock={isAdding ? <PrimaryDock label={t("account.saveAddress")} onClick={save} /> : undefined}>
       <header className="toolbar notice-toolbar">
         <div className="notice-toolbar-left">
-          <IconButton name="back" label={t("common.back")} onClick={() => navigate("/account")} />
+          <IconButton name="back" label={t("common.back")} onClick={() => navigate(backTo)} />
           <h1 className="notice-title">{t("account.addressTitle")}</h1>
         </div>
       </header>
       <p className="note">{t("account.addressDesc")}</p>
-      <form
+      {!isAdding ? <div className="address-book-list">
+        {addresses.map((item) => <article key={item.id} className={`glass address-saved${isSelectedAddress(item) ? " selected" : ""}`}>
+          <button type="button" className="address-saved-select" onClick={() => {
+            selectAddress(item);
+            navigate(backTo, { replace: true });
+          }}>
+            <span className="address-saved-contact"><strong>{item.name}</strong><span>{item.phone}</span>{isSelectedAddress(item) ? <em>{L("默认", "Default", "Mặc định")}</em> : null}</span>
+            <span className="address-saved-place">{item.address}</span>
+          </button>
+          <button type="button" className="address-saved-edit" onClick={() => edit(item)}>{L("编辑", "Edit", "Sửa")}</button>
+        </article>)}
+        <button type="button" className="glass address-add" onClick={addNew}>＋ {L("新增收货地址", "Add an address", "Thêm địa chỉ")}</button>
+      </div> : <form
         className="stack mt-3.5"
         onSubmit={(event) => {
           event.preventDefault();
@@ -307,10 +341,11 @@ export function AddressPage() {
         <div className="glass panel-list">
           <Field label={t("checkout.recipient")} value={name} onChange={setName} placeholder={t("checkout.recipient")} />
           <Field label={t("checkout.phone")} value={phone} onChange={setPhone} placeholder={t("auth.phonePlaceholder")} inputMode="tel" />
+          <AddressMapPicker onAddress={setPlace} />
           <Field label={t("checkout.address")} value={place} onChange={setPlace} placeholder={t("checkout.address")} />
         </div>
         {error ? <p className="form-error">{error}</p> : null}
-      </form>
+      </form>}
     </Screen>
   );
 }

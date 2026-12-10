@@ -123,6 +123,7 @@ export interface CartLine {
 }
 
 export interface Address {
+  id?: string;
   name: string;
   phone: string;
   address: string;

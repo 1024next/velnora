@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Field, IconButton, Row, Screen, SectionLabel } from "../components/ui";
+import { Field, IconButton, LoadingMark, Row, Screen, SectionLabel } from "../components/ui";
 import { formatYuan } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
@@ -17,9 +18,13 @@ export function CheckoutPage() {
   const placeOrder = useShopStore((state) => state.placeOrder);
   const token = useShopStore((state) => state.token);
 
+  useEffect(() => {
+    if (!token) navigate("/login", { replace: true, state: { from: "/checkout" } });
+  }, [navigate, token]);
+
   const [name, setName] = useState(address?.name ?? user?.nickname ?? "");
   const [phone, setPhone] = useState(address?.phone ?? user?.phone ?? "");
-  const [place, setPlace] = useState(address?.address ?? "");
+  const place = address?.address ?? "";
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -86,7 +91,9 @@ export function CheckoutPage() {
                 form="checkout"
                 className="cart-checkout-btn pressable"
                 disabled={pending || lines.length === 0}
+                aria-busy={pending}
               >
+                {pending ? <LoadingMark /> : null}
                 {pending ? t("checkout.submitting") : t("checkout.submit")}
               </button>
             ) : (
@@ -122,7 +129,7 @@ export function CheckoutPage() {
           <div className="glass panel-list">
             <Field label={t("checkout.recipient")} value={name} onChange={setName} placeholder={L("姓名", "Full name", "Họ và tên")} />
             <Field label={t("checkout.phone")} value={phone} onChange={setPhone} placeholder={L("手机号", "Phone number", "Số điện thoại")} inputMode="tel" />
-            <Field label={t("checkout.address")} value={place} onChange={setPlace} placeholder={L("街道和门牌", "Street & house number", "Số nhà, tên đường")} />
+            <Row title={t("checkout.address")} sub={place || L("选择收货地址", "Choose a delivery address", "Chọn địa chỉ giao hàng")} chevron onClick={() => navigate("/address", { state: { from: "/checkout" } })} />
             <Field label={t("checkout.note")} value={note} onChange={setNote} placeholder={t("checkout.notePlaceholder")} />
           </div>
         </div>

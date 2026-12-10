@@ -251,7 +251,7 @@ export function HomePage() {
             <button
               key={action.id}
               type="button"
-              className="glass action pressable"
+              className={`glass action pressable action-${action.id}`}
               aria-label={catLabel(action.id)}
               onClick={() => navigate(`/shop/${action.id}`)}
             >

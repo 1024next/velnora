@@ -9,6 +9,10 @@ function cx(...parts: Array<string | false | undefined | null>) {
   return parts.filter(Boolean).join(" ");
 }
 
+export function LoadingMark() {
+  return <span className="button-loading-mark" aria-hidden="true" />;
+}
+
 function useCount(target: number, animate: boolean) {
   const [value, setValue] = useState(animate ? 0 : target);
   useEffect(() => {
@@ -369,16 +373,19 @@ export function PrimaryDock({
   disabled = false,
   type = "button",
   form,
+  loading = false,
 }: {
   label: string;
   onClick?: () => void;
   disabled?: boolean;
   type?: "button" | "submit";
   form?: string;
+  loading?: boolean;
 }) {
   return (
     <div className="primary-dock">
-      <button className="primary pressable" type={type} form={form} disabled={disabled} onClick={onClick}>
+      <button className="primary pressable" type={type} form={form} disabled={disabled || loading} aria-busy={loading} onClick={onClick}>
+        {loading ? <LoadingMark /> : null}
         {label}
       </button>
     </div>

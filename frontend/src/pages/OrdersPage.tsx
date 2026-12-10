@@ -111,6 +111,7 @@ export function OrderDetailPage() {
           <PrimaryDock
             label={receiptPending ? L("正在确认", "Confirming...", "Đang xác nhận...") : L("确认收货", "Confirm Receipt", "Xác nhận đã nhận")}
             disabled={receiptPending}
+            loading={receiptPending}
             onClick={() => void receive()}
           />
         ) : (
