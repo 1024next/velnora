@@ -190,7 +190,54 @@ export function TabBar({ current }: { current: TabKey }) {
   const cartCount = useShopStore((state) => state.cart.reduce((sum, line) => sum + line.qty, 0));
   const index = Math.max(0, tabs.findIndex((tab) => tab.name === current));
   return (
-    <div className="tab-dock">
+    <>
+      <header className="pc-nav">
+        <div className="pc-nav-inner">
+          <button type="button" className="pc-brand" onClick={() => navigate("/")}>
+            VELNORA
+          </button>
+          <nav className="pc-nav-links" aria-label="Main">
+            {tabs.map((tab) => {
+              const label = t(tab.labelKey);
+              const badge = tab.name === "cart" && cartCount > 0 ? (cartCount > 99 ? "99+" : String(cartCount)) : "";
+              return (
+                <button
+                  key={tab.name}
+                  type="button"
+                  className={cx("pc-nav-link", current === tab.name && "active")}
+                  onClick={() => navigate(tab.to)}
+                >
+                  <span>{label}</span>
+                  {badge ? <span className="pc-nav-badge">{badge}</span> : null}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="pc-nav-right">
+            <button
+              type="button"
+              className="pc-nav-icon pressable"
+              aria-label={t("common.search")}
+              onClick={() => {
+                sessionStorage.setItem("velnora-focus-search", "1");
+                navigate("/shop");
+              }}
+            >
+              <Icon name="search" size={17} />
+            </button>
+            <LangToggle />
+            <button
+              type="button"
+              className="pc-nav-icon pressable"
+              aria-label={t("home.notifications")}
+              onClick={() => navigate("/notifications")}
+            >
+              <Icon name="bell" size={17} />
+            </button>
+          </div>
+        </div>
+      </header>
+      <div className="tab-dock">
       <nav className="glass tabbar" aria-label="Main">
         <span
           className="tab-pill"
@@ -230,6 +277,7 @@ export function TabBar({ current }: { current: TabKey }) {
         }}
       />
     </div>
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
-import { IconButton, LangToggle, Screen } from "../components/ui";
+import { IconButton, Screen } from "../components/ui";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 
@@ -71,17 +71,13 @@ export function AuthPage() {
   }
 
   return (
-    <Screen tone="scenic" variant="list">
-      <header className="toolbar">
+    <Screen tone="quiet" variant="list">
+      <header className="toolbar notice-toolbar">
         <IconButton name="back" label={t("common.back")} onClick={() => navigate(-1)} />
-        <LangToggle />
       </header>
 
       <div className="auth-header">
-        <span className="auth-brand">
-          <Icon name="sparkles" size={14} />
-          Velnora
-        </span>
+        <span className="auth-brand">VELNORA</span>
         <h1 className="auth-title">{mode === "login" ? t("auth.welcome") : t("auth.create")}</h1>
         <p className="auth-subtitle">
           {mode === "login" ? t("auth.loginSub") : t("auth.registerSub")}
@@ -203,7 +199,6 @@ export function AuthPage() {
       <div className="auth-footer">
         {mode === "login" ? (
           <button type="button" className="auth-demo-btn pressable" onClick={fillDemo}>
-            <Icon name="sparkles" size={13} />
             {t("auth.demoFill")}
           </button>
         ) : null}

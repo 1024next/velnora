@@ -100,7 +100,7 @@ export function HomePage() {
 
   return (
     <Screen tone="scenic" variant="hero" dock={<TabBar current="home" />}>
-      <header className="toolbar" style={{ marginBottom: 14 }}>
+      <header className="toolbar home-mobile-toolbar" style={{ marginBottom: 14 }}>
         <Pill onClick={() => setStudioOpen(true)}>
           {catalog.shop.name} · {catalog.shop.place}
         </Pill>

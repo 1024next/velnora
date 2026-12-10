@@ -117,6 +117,23 @@ export interface Review {
   createdAt: string;
 }
 
+export interface SupportThread {
+  sessionId: string;
+  customerName: string;
+  lastMessage: string;
+  lastAt: string;
+  count: number;
+}
+
+export interface SupportMessage {
+  id: number;
+  sessionId: string;
+  customerName: string;
+  sender: "user" | "agent";
+  content: string;
+  createdAt: string;
+}
+
 export const api = {
   login: (username: string, password: string) =>
     request<AuthResponse>("/api/admin/login", {
@@ -152,6 +169,27 @@ export const api = {
     }),
   reviews: () => request<Review[]>("/api/admin/reviews"),
   deleteReview: (id: number) => request<void>(`/api/admin/reviews/${id}`, { method: "DELETE" }),
+  supportThreads: () => request<SupportThread[]>("/api/admin/support/threads"),
+  supportMessages: (sessionId: string) =>
+    request<SupportMessage[]>(`/api/admin/support/messages/${encodeURIComponent(sessionId)}`),
+  replySupport: (sessionId: string, content: string) =>
+    request<SupportMessage>(`/api/admin/support/messages/${encodeURIComponent(sessionId)}`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    }),
+  uploadImage: async (file: File): Promise<{ url: string }> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const token = getToken();
+    const res = await fetch("/api/admin/upload", {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    });
+    const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+    if (!res.ok || !data.url) throw new Error(data.error || "图片上传失败");
+    return { url: data.url };
+  },
 };
 
 export const categories: Array<{ id: Category; label: string }> = [

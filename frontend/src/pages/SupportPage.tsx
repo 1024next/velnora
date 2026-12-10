@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { IconButton, Screen } from "../components/ui";
 import { useI18n } from "../lib/i18n";
+import { useShopStore } from "../stores/useShopStore";
 import type { Product } from "../types/shop";
 
 interface ChatMessage {
@@ -10,6 +11,23 @@ interface ChatMessage {
   role: "agent" | "user";
   text: string;
   time: string;
+}
+
+interface ServerSupportMessage {
+  id: number;
+  sender: "agent" | "user";
+  content: string;
+  createdAt: string;
+}
+
+function getGuestSessionId() {
+  const key = "velnora-support-sid";
+  let sid = localStorage.getItem(key);
+  if (!sid) {
+    sid = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    localStorage.setItem(key, sid);
+  }
+  return sid;
 }
 
 function nowTime() {
@@ -21,21 +39,50 @@ export function SupportPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { locale, t, productText } = useI18n();
+  const token = useShopStore((state) => state.token);
   const product = (location.state as { product?: Product } | null)?.product;
+  const sessionId = useRef(getGuestSessionId());
+
+  const welcomeMsg: ChatMessage = {
+    id: "welcome",
+    role: "agent",
+    text:
+      locale === "en"
+        ? "Hi! Welcome to Velnora Studio Support. How can I help you today?"
+        : "你好，欢迎来到 Velnora 工作室客服。请问有什么可以帮到你？",
+    time: nowTime(),
+  };
 
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [
-    {
-      id: "welcome",
-      role: "agent",
-      text:
-        locale === "en"
-          ? "Hi! Welcome to Velnora Studio Support. How can I help you today?"
-          : "你好，欢迎来到 Velnora 工作室客服。请问有什么可以帮到你？",
-      time: nowTime(),
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([welcomeMsg]);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const fetchHistory = () => {
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      fetch(`/api/support/messages?sessionId=${encodeURIComponent(sessionId.current)}`, { headers })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((rows: ServerSupportMessage[]) => {
+          if (!active || !Array.isArray(rows)) return;
+          const mapped: ChatMessage[] = rows.map((r) => ({
+            id: `srv-${r.id}`,
+            role: r.sender === "agent" ? "agent" : "user",
+            text: r.content,
+            time: r.createdAt.slice(-5) || nowTime(),
+          }));
+          setMessages([welcomeMsg, ...mapped]);
+        })
+        .catch(() => {});
+    };
+    fetchHistory();
+    const timer = window.setInterval(fetchHistory, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [token, locale]);
 
   const quickQuestions =
     locale === "en"
@@ -46,48 +93,30 @@ export function SupportPage() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
-  function replyFor(question: string): string {
-    const q = question.toLowerCase();
-    if (q.includes("发") || q.includes("ship") || q.includes("物流")) {
-      return locale === "en"
-        ? "Orders placed before 16:00 ship the next day directly from our Hangzhou studio."
-        : "每日 16:00 前下单，次日由杭州工作室现货发出，发出后可在「我的订单」查看进度。";
-    }
-    if (q.includes("退") || q.includes("换") || q.includes("return") || q.includes("破损")) {
-      return locale === "en"
-        ? "Unopened items can be returned within 7 days. Any transit damage is replaced free of charge."
-        : "支持 7 天无理由退换（未拆封不影响二次销售）；若运输途中出现破损，拍照联系我们免费补发。";
-    }
-    if (q.includes("礼盒") || q.includes("包装") || q.includes("gift")) {
-      return locale === "en"
-        ? "Yes! Leave a note at checkout and we will include a complimentary studio gift card and ribbon wrap."
-        : "支持免费礼盒与丝带包装，结算时在「订单备注」里写明即可，还可附赠手写卡片。";
-    }
-    if (q.includes("门店") || q.includes("时间") || q.includes("hours")) {
-      return locale === "en"
-        ? "Our Hangzhou studio is open Tue–Sun, 11:00–19:00 at 188 Tianmushan Rd, Xihu District."
-        : "杭州线下门店地址：西湖区天目山路 188 号，营业时间为周二至周日 11:00–19:00。";
-    }
-    return locale === "en"
-      ? "Thanks for your message! Our studio team has received it and will reply shortly."
-      : "收到你的消息了，工作室客服正在为你核实，稍后会第一时间回复你。";
-  }
-
-  function send(text: string) {
+  async function send(text: string) {
     const clean = text.trim();
     if (!clean) return;
-    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", text: clean, time: nowTime() };
-    setMessages((prev) => [...prev, userMsg]);
     setInput("");
-    window.setTimeout(() => {
-      const botMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
-        role: "agent",
-        text: replyFor(clean),
-        time: nowTime(),
-      };
-      setMessages((prev) => [...prev, botMsg]);
-    }, 320);
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    try {
+      const res = await fetch("/api/support/messages", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ sessionId: sessionId.current, content: clean }),
+      });
+      if (res.ok) {
+        const created = (await res.json()) as ServerSupportMessage;
+        setMessages((prev) => [
+          ...prev,
+          { id: `srv-${created.id}`, role: "user", text: created.content, time: created.createdAt.slice(-5) || nowTime() },
+        ]);
+        return;
+      }
+    } catch {
+      /* fallback below */
+    }
+    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: clean, time: nowTime() }]);
   }
 
   return (

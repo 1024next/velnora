@@ -50,6 +50,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/users", s.admin(s.adminUsers))
 	mux.HandleFunc("GET /api/admin/reviews", s.admin(s.adminReviews))
 	mux.HandleFunc("DELETE /api/admin/reviews/{id}", s.admin(s.adminDeleteReview))
+	mux.HandleFunc("GET /api/support/messages", s.supportMessages)
+	mux.HandleFunc("POST /api/support/messages", s.postSupportMessage)
+	mux.HandleFunc("GET /api/admin/support/threads", s.admin(s.adminSupportThreads))
+	mux.HandleFunc("GET /api/admin/support/messages/{sessionId}", s.admin(s.adminSupportMessages))
+	mux.HandleFunc("POST /api/admin/support/messages/{sessionId}", s.admin(s.adminReplySupport))
+	mux.HandleFunc("POST /api/admin/upload", s.admin(s.adminUpload))
+	mux.Handle("GET /uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir(uploadDir))))
 	return logRequests(cors(mux))
 }
 

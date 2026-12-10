@@ -12,6 +12,7 @@ import ProductEdit from "./views/ProductEdit.vue";
 import Products from "./views/Products.vue";
 import Reviews from "./views/Reviews.vue";
 import Settings from "./views/Settings.vue";
+import Support from "./views/Support.vue";
 import "./styles.css";
 
 const router = createRouter({
@@ -23,6 +24,7 @@ const router = createRouter({
     { path: "/products/:id", component: ProductEdit, meta: { title: "编辑商品" } },
     { path: "/orders", component: Orders, meta: { title: "订单管理" } },
     { path: "/reviews", component: Reviews, meta: { title: "评价管理" } },
+    { path: "/support", component: Support, meta: { title: "客服消息" } },
     { path: "/customers", component: Customers, meta: { title: "客户列表" } },
     { path: "/settings", component: Settings, meta: { title: "店铺设置" } },
     { path: "/admins", component: Admins, meta: { title: "管理员账号" } },

@@ -2,9 +2,9 @@
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { ArrowLeft } from "@element-plus/icons-vue";
+import { ArrowLeft, Upload } from "@element-plus/icons-vue";
 import { api, categories, type Category, type Product } from "../api";
-import { t } from "../i18n";
+import { L, t } from "../i18n";
 
 const route = useRoute();
 const router = useRouter();
@@ -83,6 +83,23 @@ function setCover(idx: number) {
 function removeImage(idx: number) {
   draft.images.splice(idx, 1);
   draft.image = draft.images[0] ?? "";
+}
+
+const uploading = ref(false);
+async function handleUpload(option: { file: File }) {
+  uploading.value = true;
+  try {
+    const { url } = await api.uploadImage(option.file);
+    if (!draft.images.includes(url)) {
+      draft.images.push(url);
+      draft.image = draft.images[0] ?? "";
+    }
+    ElMessage.success(L("图片上传成功", "Image uploaded"));
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : L("上传失败", "Upload failed"));
+  } finally {
+    uploading.value = false;
+  }
 }
 
 async function load() {
@@ -234,9 +251,24 @@ async function save() {
       </div>
 
       <el-form-item :label="`${t('product.image')}（${draft.images.length} 张，第一张为主图）`">
-        <div style="display: flex; gap: 8px; width: 100%; max-width: 560px">
-          <el-input v-model="newImageUrl" placeholder="输入图片 URL，如 https://..." @keyup.enter="addImage" />
-          <el-button @click="addImage">添加图片</el-button>
+        <div style="display: flex; gap: 8px; width: 100%; max-width: 660px; flex-wrap: wrap">
+          <el-upload
+            :show-file-list="false"
+            :http-request="handleUpload"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            multiple
+          >
+            <el-button type="primary" plain :icon="Upload" :loading="uploading">
+              {{ L("上传本地图片", "Upload Image") }}
+            </el-button>
+          </el-upload>
+          <el-input
+            v-model="newImageUrl"
+            style="flex: 1; min-width: 220px"
+            :placeholder="L('或粘贴图片 URL，如 https://...', 'Or paste image URL...')"
+            @keyup.enter="addImage"
+          />
+          <el-button @click="addImage">{{ L("添加链接", "Add URL") }}</el-button>
         </div>
         <div v-if="draft.images.length > 0" style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px">
           <div

@@ -60,6 +60,7 @@ input:focus {
 .tone-warm {
   background-color: var(--canvas);
   background-repeat: no-repeat;
+  background-attachment: fixed;
 }
 
 .tone-quiet {
@@ -84,7 +85,7 @@ input:focus {
 .tone-scenic::before,
 .tone-warm::before {
   content: "";
-  position: absolute;
+  position: fixed;
   width: 30px;
   height: 30px;
   left: 80%;
@@ -627,7 +628,7 @@ input:focus {
 }
 
 .sheet {
-  width: min(402px, 100%);
+  width: 100%;
   max-height: min(92dvh, 760px);
   overflow: auto;
   border-radius: var(--radius-hero) var(--radius-hero) 0 0;

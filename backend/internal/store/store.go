@@ -273,6 +273,12 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := s.ensureProductColumns(ctx); err != nil {
+		return err
+	}
+	if err := s.ensureSupportSchema(ctx); err != nil {
+		return err
+	}
 	return s.ensureOrderUserColumn(ctx)
 }
 
@@ -304,11 +310,12 @@ func (s *Store) seedIfEmpty(ctx context.Context) error {
 	}
 
 	for _, p := range seed.Products {
+		imagesJSON, _ := json.Marshal(p.Images)
 		_, err := s.db.ExecContext(
 			ctx,
-			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.ID, p.Name, p.Category, p.CategoryLabel, p.Price, p.Unit, p.Series, p.Summary, p.Note, p.Spec, p.Origin, p.Scent, p.Stock, p.Burn, p.Featured, p.PairsWith, p.Image,
+			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ID, p.Name, p.Category, p.CategoryLabel, p.Price, p.Unit, p.Series, p.Summary, p.Note, p.Spec, p.Origin, p.Scent, p.Stock, p.Burn, p.Featured, p.PairsWith, p.Image, string(imagesJSON), p.NameEn, p.SeriesEn, p.SummaryEn, p.NoteEn,
 		)
 		if err != nil {
 			return err
@@ -362,18 +369,26 @@ func (s *Store) Catalog() Catalog {
 
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image
+		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, '')
 		 FROM products ORDER BY featured DESC, created_at ASC`,
 	)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var p Product
+			var imagesRaw string
 			if scanErr := rows.Scan(
 				&p.ID, &p.Name, &p.Category, &p.CategoryLabel, &p.Price, &p.Unit,
 				&p.Series, &p.Summary, &p.Note, &p.Spec, &p.Origin, &p.Scent,
 				&p.Stock, &p.Burn, &p.Featured, &p.PairsWith, &p.Image,
+				&imagesRaw, &p.NameEn, &p.SeriesEn, &p.SummaryEn, &p.NoteEn,
 			); scanErr == nil {
+				if imagesRaw != "" {
+					_ = json.Unmarshal([]byte(imagesRaw), &p.Images)
+				}
+				if len(p.Images) == 0 && p.Image != "" {
+					p.Images = []string{p.Image}
+				}
 				catalog.Products = append(catalog.Products, p)
 			}
 		}
@@ -752,11 +767,17 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		}
 	}
 
+	imagesJSON, _ := json.Marshal(product.Images)
 	if creating {
 		if strings.TrimSpace(id) == "" || id == "new" {
-			product.ID = newID("item", false)
+			var maxNum int
+			_ = tx.QueryRowContext(ctx, `SELECT IFNULL(MAX(CAST(id AS UNSIGNED)), 1000) FROM products WHERE id REGEXP '^[0-9]+$'`).Scan(&maxNum)
+			if maxNum < 1000 {
+				maxNum = 1000
+			}
+			product.ID = strconv.Itoa(maxNum + 1)
 		} else {
-			product.ID = strings.ToLower(strings.TrimSpace(id))
+			product.ID = strings.TrimSpace(id)
 		}
 		if !validID(product.ID) {
 			return Product{}, errors.New("编号不可用")
@@ -770,11 +791,12 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		}
 		_, err := tx.ExecContext(
 			ctx,
-			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			product.ID, product.Name, product.Category, product.CategoryLabel, product.Price, product.Unit,
 			product.Series, product.Summary, product.Note, product.Spec, product.Origin, product.Scent,
 			product.Stock, product.Burn, product.Featured, product.PairsWith, product.Image,
+			string(imagesJSON), product.NameEn, product.SeriesEn, product.SummaryEn, product.NoteEn,
 		)
 		if err != nil {
 			return Product{}, err
@@ -784,11 +806,13 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		res, err := tx.ExecContext(
 			ctx,
 			`UPDATE products
-			 SET name=?, category=?, category_label=?, price=?, unit=?, series=?, summary=?, note=?, spec=?, origin=?, scent=?, stock=?, burn=?, featured=?, pairs_with=?, image=?
+			 SET name=?, category=?, category_label=?, price=?, unit=?, series=?, summary=?, note=?, spec=?, origin=?, scent=?, stock=?, burn=?, featured=?, pairs_with=?, image=?, images=?, name_en=?, series_en=?, summary_en=?, note_en=?
 			 WHERE id=?`,
 			product.Name, product.Category, product.CategoryLabel, product.Price, product.Unit,
 			product.Series, product.Summary, product.Note, product.Spec, product.Origin, product.Scent,
-			product.Stock, product.Burn, product.Featured, product.PairsWith, product.Image, product.ID,
+			product.Stock, product.Burn, product.Featured, product.PairsWith, product.Image,
+			string(imagesJSON), product.NameEn, product.SeriesEn, product.SummaryEn, product.NoteEn,
+			product.ID,
 		)
 		if err != nil {
 			return Product{}, err

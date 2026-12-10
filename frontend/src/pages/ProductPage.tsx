@@ -354,6 +354,7 @@ export function ProductPage() {
       </header>
 
       <div className="stack pdp-stack">
+        <div className="pdp-desktop-top">
         <div className="pdp-carousel-wrap">
           <div ref={galleryRef} className="pdp-gallery" onScroll={onGalleryScroll}>
             {gallery.map((src, idx) => (
@@ -414,6 +415,7 @@ export function ProductPage() {
           </span>
         </div>
 
+        <div className="pdp-desktop-side">
         <div className="glass pdp-info-card">
           <div className="pdp-meta-top">
             <button
@@ -478,6 +480,38 @@ export function ProductPage() {
             />
           </div>
         ) : null}
+
+        <div className="pdp-desktop-actions">
+          <button
+            type="button"
+            className="pdp-service-btn glass pressable"
+            style={{ padding: "0 16px", height: 46, borderRadius: "var(--radius-capsule)", flexDirection: "row", gap: 6 }}
+            onClick={() => navigate("/support", { state: { product } })}
+          >
+            <Icon name="headset" size={18} />
+            <span>{locale === "en" ? "Help" : "客服"}</span>
+          </button>
+          <button
+            type="button"
+            className="pdp-btn-cart pressable"
+            style={{ flex: 1, height: 46 }}
+            disabled={!canAdd}
+            onClick={handleAdd}
+          >
+            {addLabel}
+          </button>
+          <button
+            type="button"
+            className="pdp-btn-buy pressable"
+            style={{ flex: 1, height: 46 }}
+            disabled={product.stock <= 0}
+            onClick={handleBuyNow}
+          >
+            {locale === "en" ? "Buy Now" : "立即购买"}
+          </button>
+        </div>
+        </div>
+        </div>
 
         <div ref={reviewsRef}>
           <SectionLabel>{locale === "en" ? "Reviews" : "商品评价"}</SectionLabel>
