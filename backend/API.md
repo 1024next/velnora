@@ -2,7 +2,7 @@
 
 API routes are registered by domain in `internal/httpapi/routes_*.go`. Handlers live in the matching domain file; shared request decoding, authentication helpers, middleware, and JSON responses live in `server.go` and `customer_context.go`.
 
-The storefront and administrator UIs import the same resource contracts from `shared/api-contracts.ts`; endpoint calls live in per-domain API modules, with `api/index.ts` kept as the compatibility facade used by existing views.
+The storefront and administrator UIs maintain their own local API types. Endpoint calls live in per-domain API modules, with each app's `api/index.ts` kept as the compatibility facade used by existing views.
 
 ## Conventions
 

@@ -1,5 +1,5 @@
 import { apiRequest, queryString } from "./client";
-import type { SupportMessage } from "../../../shared/api-contracts";
+import type { SupportMessage } from "../types/shop";
 
 export type { SupportMessage };
 
