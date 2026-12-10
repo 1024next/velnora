@@ -1,0 +1,91 @@
+package httpapi
+
+import (
+	"net/http"
+
+	"velnora/backend/internal/store"
+)
+
+func (s *Server) userLogin(w http.ResponseWriter, r *http.Request) {
+	var body CustomerLoginRequest
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "请填写手机号和密码")
+		return
+	}
+	token, user, err := s.store.LoginCustomer(body.Phone, body.Password)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, TokenResponse[store.CustomerUser]{Token: token, User: user})
+}
+
+func (s *Server) userRegister(w http.ResponseWriter, r *http.Request) {
+	var body CustomerRegisterRequest
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "请填写注册信息")
+		return
+	}
+	token, user, err := s.store.RegisterCustomer(body.Phone, body.Password, body.Nickname)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, TokenResponse[store.CustomerUser]{Token: token, User: user})
+}
+
+func (s *Server) userLogout(w http.ResponseWriter, r *http.Request) {
+	s.store.LogoutCustomer(extractToken(r))
+	writeJSON(w, http.StatusOK, OkResponse{OK: true})
+}
+
+func (s *Server) userMe(w http.ResponseWriter, r *http.Request) {
+	user, err := s.store.VerifyCustomerToken(extractToken(r))
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "未登录")
+		return
+	}
+	writeJSON(w, http.StatusOK, user)
+}
+
+func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
+	var body AdminLoginRequest
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "请填写账号和密码")
+		return
+	}
+	token, user, err := s.store.LoginAdmin(body.Username, body.Password)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, TokenResponse[store.AdminUser]{Token: token, User: user})
+}
+
+func (s *Server) adminRegister(w http.ResponseWriter, r *http.Request) {
+	var body AdminRegisterRequest
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "请填写账号和密码")
+		return
+	}
+	token, user, err := s.store.RegisterAdmin(body.Username, body.Password)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, TokenResponse[store.AdminUser]{Token: token, User: user})
+}
+
+func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
+	s.store.LogoutAdmin(extractToken(r))
+	writeJSON(w, http.StatusOK, OkResponse{OK: true})
+}
+
+func (s *Server) adminMe(w http.ResponseWriter, r *http.Request) {
+	user, err := s.store.VerifyAdminToken(extractToken(r))
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "请先登录")
+		return
+	}
+	writeJSON(w, http.StatusOK, user)
+}

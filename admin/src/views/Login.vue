@@ -73,7 +73,7 @@ async function submit() {
           <p class="login-sub">{{ L("独立站商品与订单管理控制台", "Storefront & Order Management Console") }}</p>
         </div>
         <el-button size="small" @click="toggleLocale">
-          {{ locale === "zh" ? "EN" : "中文" }}
+          {{ locale === "zh" ? "EN" : locale === "en" ? "VI" : "中文" }}
         </el-button>
       </div>
 

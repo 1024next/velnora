@@ -3,12 +3,13 @@ import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import en from "element-plus/es/locale/lang/en";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
+import vi from "element-plus/es/locale/lang/vi";
 import { ChatDotSquare, DataAnalysis, Goods, Headset, List, Setting, SwitchButton, User, UserFilled } from "@element-plus/icons-vue";
 import { api, getToken, setToken, type AdminUser } from "./api";
 import { locale, t, toggleLocale } from "./i18n";
 import Login from "./views/Login.vue";
 
-const elLocale = computed(() => (locale.value === "en" ? en : zhCn));
+const elLocale = computed(() => (locale.value === "en" ? en : locale.value === "vi" ? vi : zhCn));
 
 const route = useRoute();
 const router = useRouter();
@@ -125,7 +126,7 @@ async function logout() {
         <span class="admin-header-title">{{ pageTitle }}</span>
         <div class="admin-header-right">
           <el-button size="small" @click="toggleLocale">
-            {{ locale === "zh" ? "English" : "简体中文" }}
+            {{ locale === "zh" ? "English" : locale === "en" ? "Tiếng Việt" : "简体中文" }}
           </el-button>
           <el-tag type="info" effect="plain">
             <el-icon style="vertical-align: -2px; margin-right: 4px"><User /></el-icon>

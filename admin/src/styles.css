@@ -80,6 +80,27 @@ body,
   margin-top: 16px;
 }
 
+.product-edit-modal .el-dialog__header {
+  display: none;
+}
+
+.product-edit-modal .el-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: 94vh;
+  margin-bottom: 3vh;
+}
+
+.product-edit-modal .el-dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 16px 16px;
+}
+
+.product-edit-card {
+  border: 0 !important;
+}
+
 .page-toolbar {
   display: flex;
   align-items: center;

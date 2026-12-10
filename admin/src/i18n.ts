@@ -1,9 +1,10 @@
 import { ref } from "vue";
 
-export type AdminLocale = "zh" | "en";
+export type AdminLocale = "zh" | "en" | "vi";
 
 const STORAGE_KEY = "velnora-admin-locale";
-const initial = (localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "zh") as AdminLocale;
+const savedLocale = localStorage.getItem(STORAGE_KEY);
+const initial: AdminLocale = savedLocale === "en" || savedLocale === "vi" ? savedLocale : "zh";
 
 export const locale = ref<AdminLocale>(initial);
 
@@ -13,25 +14,231 @@ export function setLocale(next: AdminLocale) {
 }
 
 export function toggleLocale() {
-  setLocale(locale.value === "zh" ? "en" : "zh");
+  const order: AdminLocale[] = ["zh", "en", "vi"];
+  setLocale(order[(order.indexOf(locale.value) + 1) % order.length]);
 }
 
 export function L(zh: string, en: string): string {
-  return locale.value === "en" ? en : zh;
+  if (locale.value === "zh") return zh;
+  if (locale.value === "en") return en;
+  const updatedStatus = en.match(/^Status updated to "(.+)"$/);
+  if (updatedStatus) return `Đã cập nhật trạng thái: ${updatedStatus[1]}`;
+  return viText[en] ?? en;
 }
 
+const viText: Record<string, string> = {
+  "Dashboard": "Tổng quan",
+  "Products": "Sản phẩm",
+  "Orders": "Đơn hàng",
+  "Reviews": "Đánh giá",
+  "Support": "Hỗ trợ",
+  "Customers": "Khách hàng",
+  "Store Settings": "Cài đặt cửa hàng",
+  "Admins": "Quản trị viên",
+  "Sign Out": "Đăng xuất",
+  "Verifying session...": "Đang xác minh phiên đăng nhập...",
+  "Admin Console": "Trang quản trị",
+  "Back to List": "Quay lại danh sách",
+  "New Product": "Thêm sản phẩm",
+  "Edit": "Chỉnh sửa",
+  "Save Product": "Lưu sản phẩm",
+  "Basic Info (ZH)": "Thông tin cơ bản (tiếng Trung)",
+  "Multilingual Preset (English)": "Nội dung tiếng Anh",
+  "Product Name": "Tên sản phẩm",
+  "Category": "Danh mục",
+  "Price (CNY)": "Giá (CNY)",
+  "Stock": "Tồn kho",
+  "Unit": "Đơn vị",
+  "Series": "Bộ sưu tập",
+  "Summary": "Mô tả ngắn",
+  "Note": "Ghi chú",
+  "Specification": "Quy cách",
+  "Origin": "Xuất xứ",
+  "Scent (Optional)": "Mùi hương (không bắt buộc)",
+  "Burn Time (Optional)": "Thời gian cháy (không bắt buộc)",
+  "Pairs With ID (Optional)": "Mã sản phẩm gợi ý kết hợp (không bắt buộc)",
+  "Custom Slug ID (Auto if empty)": "Mã tùy chỉnh (để trống để tự tạo)",
+  "Product Image URL": "Đường dẫn ảnh sản phẩm",
+  "Featured on Home": "Đưa lên trang chủ",
+  "Name (English)": "Tên tiếng Anh",
+  "Series (English)": "Bộ sưu tập tiếng Anh",
+  "Summary (English)": "Mô tả tiếng Anh",
+  "Note (English)": "Ghi chú tiếng Anh",
+  "Product Page SEO (Search Engine Optimization)": "SEO trang sản phẩm",
+  "Auto-generate from Product Info": "Tạo tự động từ thông tin sản phẩm",
+  "SEO Title (ZH)": "Tiêu đề SEO (tiếng Trung)",
+  "Meta Description (ZH)": "Mô tả SEO (tiếng Trung)",
+  "SEO Keywords (ZH)": "Từ khóa SEO (tiếng Trung)",
+  "SEO Title (EN)": "Tiêu đề SEO (tiếng Anh)",
+  "Meta Description (EN)": "Mô tả SEO (tiếng Anh)",
+  "SEO Keywords (EN)": "Từ khóa SEO (tiếng Anh)",
+  "Google Search Result Live Preview": "Xem trước kết quả tìm kiếm Google",
+  "Active Products": "Sản phẩm đang bán",
+  "Total Stock": "Tổng tồn kho",
+  "Low Stock (≤5)": "Sắp hết hàng (≤5)",
+  "Search name, ID, or origin...": "Tìm theo tên, mã hoặc xuất xứ...",
+  "All categories": "Tất cả danh mục",
+  "Create": "Tạo",
+  "Image": "Ảnh",
+  "Product": "Sản phẩm",
+  "Featured": "Nổi bật",
+  "Demo": "Mẫu demo",
+  "Price": "Giá",
+  "Actions": "Thao tác",
+  "Delete": "Xóa",
+  "Delete this product?": "Xóa sản phẩm này?",
+  "Product deleted": "Đã xóa sản phẩm",
+  "Delete failed": "Xóa không thành công",
+  "Refresh": "Làm mới",
+  "Order ID": "Mã đơn hàng",
+  "Created At": "Ngày tạo",
+  "Recipient": "Người nhận",
+  "Items": "Sản phẩm",
+  "pcs": "món",
+  "Total": "Tổng tiền",
+  "Status": "Trạng thái",
+  "Action": "Thao tác",
+  "Details": "Chi tiết",
+  "Order Details": "Chi tiết đơn hàng",
+  "Phone": "Số điện thoại",
+  "Address": "Địa chỉ",
+  "Qty": "Số lượng",
+  "Subtotal": "Thành tiền",
+  "Name": "Tên",
+  "Latest Address": "Địa chỉ nhận hàng gần nhất",
+  "Total Spent": "Tổng chi tiêu",
+  "Last Order": "Đơn gần nhất",
+  "No customers yet": "Chưa có khách hàng",
+  "Store Information": "Thông tin cửa hàng",
+  "Save Settings": "Lưu cài đặt",
+  "Store Name": "Tên cửa hàng",
+  "City": "Thành phố",
+  "Business Hours": "Giờ hoạt động",
+  "Shipping Note": "Thông tin giao hàng",
+  "Canonical Site URL": "Tên miền chính thức",
+  "Default SEO Title": "Tiêu đề SEO mặc định",
+  "Default Meta Description": "Mô tả SEO mặc định",
+  "Default SEO Keywords": "Từ khóa SEO mặc định",
+  "View sitemap.xml": "Xem sitemap.xml",
+  "View robots.txt": "Xem robots.txt",
+  "Admin Accounts": "Tài khoản quản trị",
+  "Add Admin": "Thêm quản trị viên",
+  "Username": "Tên đăng nhập",
+  "Password": "Mật khẩu",
+  "Cancel": "Hủy",
+  "Customer Threads": "Trao đổi với khách hàng",
+  "No support messages yet": "Chưa có tin nhắn hỗ trợ",
+  "Send": "Gửi",
+  "Type a reply and press Enter...": "Nhập phản hồi và nhấn Enter...",
+  "Average Rating": "Điểm đánh giá trung bình",
+  "5-Star Rate": "Tỷ lệ đánh giá 5 sao",
+  "Review deleted": "Đã xóa đánh giá",
+  "Delete this review?": "Xóa đánh giá này?",
+  "Please enter username and password": "Vui lòng nhập tên đăng nhập và mật khẩu",
+  "Sign In": "Đăng nhập",
+  "Register": "Đăng ký",
+  "Confirm Password": "Xác nhận mật khẩu",
+  "Register & Sign In": "Đăng ký và đăng nhập",
+  "Default admin: admin / 123456": "Tài khoản mặc định: admin / 123456",
+  "Failed to load products": "Không tải được danh mục sản phẩm",
+  "Failed to load orders": "Không tải được đơn hàng",
+  "Failed to load dashboard": "Không tải được dữ liệu tổng quan",
+  "Failed to load customers": "Không tải được danh sách khách hàng",
+  "Failed to load admins": "Không tải được danh sách quản trị viên",
+  "Failed to load shop info": "Không tải được thông tin cửa hàng",
+  "Failed to load threads": "Không tải được cuộc trò chuyện",
+  "Failed to send": "Gửi không thành công",
+  "Save failed": "Lưu không thành công",
+  "Create failed": "Tạo không thành công",
+  "Update failed": "Cập nhật không thành công",
+  "All": "Tất cả",
+  "All ratings": "Tất cả mức đánh giá",
+  "No orders yet": "Chưa có đơn hàng",
+  "Total Revenue": "Tổng doanh thu",
+  "Total Orders": "Tổng số đơn hàng",
+  "Pending Orders": "Đơn chờ xử lý",
+  "Products / Low Stock": "Sản phẩm / Sắp hết hàng",
+  "Recent Orders": "Đơn hàng gần đây",
+  "View All": "Xem tất cả",
+  "Low Stock Alert (≤5)": "Cảnh báo sắp hết hàng (≤5)",
+  "Restock": "Bổ sung hàng",
+  "Stock is healthy": "Tồn kho ổn định",
+  "Left": "Còn lại",
+  "Search author, content, or product...": "Tìm người đánh giá, nội dung hoặc sản phẩm...",
+  "Review": "Đánh giá",
+  "Rating": "Số sao",
+  "Customer": "Khách hàng",
+  "Date": "Ngày",
+  "At least 3 characters": "Tối thiểu 3 ký tự",
+  "At least 6 characters": "Tối thiểu 6 ký tự",
+  "Order Status": "Trạng thái đơn hàng",
+  "Active Thread": "Cuộc trò chuyện đang mở",
+  "Add URL": "Thêm liên kết",
+  "Admin created": "Đã tạo quản trị viên",
+  "Auto-generated if left blank": "Để trống để tự tạo",
+  "Comma-separated keywords": "Từ khóa, phân cách bằng dấu phẩy",
+  "Enter password (min 6 chars)": "Nhập mật khẩu (tối thiểu 6 ký tự)",
+  "Enter username": "Nhập tên đăng nhập",
+  "Hangzhou": "Hàng Châu",
+  "Image uploaded": "Đã tải ảnh lên",
+  "Order": "Đơn hàng",
+  "Password must be at least 6 characters": "Mật khẩu cần có ít nhất 6 ký tự",
+  "Passwords do not match": "Mật khẩu không khớp",
+  "Please enter shop name and city": "Vui lòng nhập tên cửa hàng và thành phố",
+  "Re-enter password": "Nhập lại mật khẩu",
+  "Registered": "Đăng ký thành công",
+  "Registration failed": "Đăng ký không thành công",
+  "Role": "Vai trò",
+  "SEO metadata generated from product info": "Đã tạo nội dung SEO từ thông tin sản phẩm",
+  "Search name, phone, or address...": "Tìm theo tên, số điện thoại hoặc địa chỉ...",
+  "Select a thread": "Chọn một cuộc trò chuyện",
+  "Site-wide SEO Settings": "Cài đặt SEO toàn trang",
+  "Spec": "Quy cách",
+  "Storefront & Order Management Console": "Bảng quản lý cửa hàng và đơn hàng",
+  "Studio Address": "Địa chỉ cửa hàng",
+  "Super Admin": "Quản trị viên cấp cao",
+  "Tue–Sun 11:00–19:00": "Thứ Ba–Chủ Nhật 11:00–19:00",
+  "Upload Image": "Tải ảnh lên",
+  "Upload failed": "Tải lên không thành công",
+  "Used for canonical URLs, sitemap.xml, and robots.txt.": "Dùng cho liên kết chuẩn, sitemap.xml và robots.txt.",
+  "Used for home page and fallback meta description": "Dùng cho trang chủ và mô tả SEO mặc định",
+  "Username must be at least 3 characters": "Tên đăng nhập cần có ít nhất 3 ký tự",
+  "Velnora Admin": "Quản trị Velnora",
+  "188 Tianmushan Rd, Xihu": "Số 188 đường Tianmushan, quận Xihu",
+  "Pending": "Chờ gửi",
+  "Shipped": "Đang giao",
+  "Completed": "Hoàn tất",
+  "Feature on Home (up to 5)": "Hiển thị trang chủ (tối đa 5 sản phẩm)",
+  "On": "Bật",
+  "Off": "Tắt",
+  "Five products are already featured. Unfeature one to add another.": "Đã có 5 sản phẩm nổi bật. Hãy bỏ chọn một sản phẩm trước.",
+  "Product not found": "Không tìm thấy sản phẩm",
+  "Failed to load product": "Không tải được sản phẩm",
+  "Please enter a product name": "Vui lòng nhập tên sản phẩm",
+  "The product ID must contain digits only": "Mã sản phẩm chỉ được gồm chữ số",
+  "Product saved": "Đã lưu sản phẩm",
+  "Sign in failed": "Đăng nhập không thành công",
+  "Signed in": "Đăng nhập thành công",
+  "Shop settings saved and synced to storefront": "Đã lưu cài đặt và đồng bộ với cửa hàng",
+  "Total Reviews": "Tổng số đánh giá",
+  "Orders before 16:00 ship next day": "Đơn trước 16:00 sẽ được gửi vào ngày hôm sau",
+  "Or paste image URL...": "Hoặc dán đường dẫn ảnh...",
+  "Recommended 80-160 chars; auto-generated if blank": "Nên dùng 80–160 ký tự; để trống sẽ tự tạo",
+  "Username ≥ 3 chars, password ≥ 6 chars": "Tên đăng nhập tối thiểu 3 ký tự, mật khẩu tối thiểu 6 ký tự",
+};
+
 export function statusText(status: string): string {
-  if (status === "pending") return L("待发出", "Pending");
-  if (status === "shipped") return L("已发出", "Shipped");
+  if (status === "pending") return L("待发货", "Pending");
+  if (status === "shipped") return L("已发货", "Shipped");
   if (status === "done") return L("已完成", "Completed");
   return status;
 }
 
 export function catText(cat: string): string {
-  if (cat === "incense") return L("线香", "Incense");
-  if (cat === "vessel") return L("器物", "Vessels");
-  if (cat === "textile") return L("织物", "Textiles");
-  if (cat === "candle") return L("烛火", "Candles");
+  if (cat === "scent") return locale.value === "zh" ? "香品与艾草" : locale.value === "en" ? "Incense & Moxa" : "Hương & ngải cứu";
+  if (cat === "tea") return locale.value === "zh" ? "茶叶与饮品" : locale.value === "en" ? "Tea & Drinks" : "Trà & đồ uống";
+  if (cat === "tableware") return locale.value === "zh" ? "茶器与香具" : locale.value === "en" ? "Tea & Incense Ware" : "Đồ trà & đồ hương";
+  if (cat === "textile") return locale.value === "zh" ? "家居布艺" : locale.value === "en" ? "Home Textiles" : "Vải vóc gia dụng";
   return cat;
 }
 
@@ -74,6 +281,15 @@ const dict = {
     "product.seriesEn": "英文系列 (Series EN)",
     "product.summaryEn": "英文描述 (Summary EN)",
     "product.noteEn": "英文备注 (Note EN)",
+    "product.seoSection": "商品页 SEO 优化（Google / 搜索引擎收录）",
+    "product.seoAuto": "根据商品信息自动生成",
+    "product.seoTitle": "SEO 标题 (Title)",
+    "product.seoDesc": "SEO 描述 (Meta Description)",
+    "product.seoKeywords": "SEO 关键词 (Keywords)",
+    "product.seoTitleEn": "英文 SEO 标题 (Title EN)",
+    "product.seoDescEn": "英文 SEO 描述 (Description EN)",
+    "product.seoKeywordsEn": "英文 SEO 关键词 (Keywords EN)",
+    "product.seoPreview": "Google 搜索结果实时预览",
   },
   en: {
     "nav.dashboard": "Dashboard",
@@ -113,11 +329,68 @@ const dict = {
     "product.seriesEn": "Series (English)",
     "product.summaryEn": "Summary (English)",
     "product.noteEn": "Note (English)",
+    "product.seoSection": "Product Page SEO (Search Engine Optimization)",
+    "product.seoAuto": "Auto-generate from Product Info",
+    "product.seoTitle": "SEO Title (ZH)",
+    "product.seoDesc": "Meta Description (ZH)",
+    "product.seoKeywords": "SEO Keywords (ZH)",
+    "product.seoTitleEn": "SEO Title (EN)",
+    "product.seoDescEn": "Meta Description (EN)",
+    "product.seoKeywordsEn": "SEO Keywords (EN)",
+    "product.seoPreview": "Google Search Result Live Preview",
+  },
+  vi: {
+    "nav.dashboard": "Tổng quan",
+    "nav.products": "Sản phẩm",
+    "nav.orders": "Đơn hàng",
+    "nav.reviews": "Đánh giá",
+    "nav.support": "Hỗ trợ",
+    "nav.customers": "Khách hàng",
+    "nav.settings": "Cài đặt cửa hàng",
+    "nav.admins": "Quản trị viên",
+    "nav.logout": "Đăng xuất",
+    "nav.checking": "Đang xác minh phiên đăng nhập...",
+    "nav.admin": "Trang quản trị",
+    "product.back": "Quay lại danh sách",
+    "product.new": "Thêm sản phẩm",
+    "product.edit": "Chỉnh sửa",
+    "product.save": "Lưu sản phẩm",
+    "product.basic": "Thông tin cơ bản (tiếng Trung)",
+    "product.i18nSection": "Nội dung tiếng Anh",
+    "product.name": "Tên sản phẩm",
+    "product.category": "Danh mục",
+    "product.price": "Giá (CNY)",
+    "product.stock": "Tồn kho",
+    "product.unit": "Đơn vị",
+    "product.series": "Bộ sưu tập",
+    "product.summary": "Mô tả ngắn",
+    "product.note": "Ghi chú",
+    "product.spec": "Quy cách",
+    "product.origin": "Xuất xứ",
+    "product.scent": "Mùi hương (không bắt buộc)",
+    "product.burn": "Thời gian cháy (không bắt buộc)",
+    "product.pairsWith": "Mã sản phẩm gợi ý kết hợp (không bắt buộc)",
+    "product.customId": "Mã tùy chỉnh (để trống để tự tạo)",
+    "product.image": "Đường dẫn ảnh sản phẩm",
+    "product.featured": "Đưa lên trang chủ",
+    "product.nameEn": "Tên tiếng Anh",
+    "product.seriesEn": "Bộ sưu tập tiếng Anh",
+    "product.summaryEn": "Mô tả tiếng Anh",
+    "product.noteEn": "Ghi chú tiếng Anh",
+    "product.seoSection": "SEO trang sản phẩm",
+    "product.seoAuto": "Tạo tự động từ thông tin sản phẩm",
+    "product.seoTitle": "Tiêu đề SEO (tiếng Trung)",
+    "product.seoDesc": "Mô tả SEO (tiếng Trung)",
+    "product.seoKeywords": "Từ khóa SEO (tiếng Trung)",
+    "product.seoTitleEn": "Tiêu đề SEO (tiếng Anh)",
+    "product.seoDescEn": "Mô tả SEO (tiếng Anh)",
+    "product.seoKeywordsEn": "Từ khóa SEO (tiếng Anh)",
+    "product.seoPreview": "Xem trước kết quả tìm kiếm Google",
   },
 } as const;
 
 export type AdminKey = keyof (typeof dict)["zh"];
 
 export function t(key: AdminKey): string {
-  return dict[locale.value][key] ?? dict.zh[key] ?? key;
+  return dict[locale.value][key] ?? dict.en[key] ?? dict.zh[key] ?? key;
 }

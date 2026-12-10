@@ -1,21 +1,20 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { ArrowLeft, Upload } from "@element-plus/icons-vue";
 import { api, categories, type Category, type Product } from "../api";
-import { L, t } from "../i18n";
+import { catText, L, t } from "../i18n";
 
-const route = useRoute();
-const router = useRouter();
-const isNew = computed(() => route.params.id === "new");
+const props = defineProps<{ productId: string; featuredCount: number }>();
+const emit = defineEmits<{ cancel: []; saved: [] }>();
+const isNew = computed(() => props.productId === "new");
 const loading = ref(false);
 const saving = ref(false);
 
 const draft = reactive({
   id: "",
   name: "",
-  category: "incense" as Category,
+  category: "scent" as Category,
   price: 0,
   unit: "件",
   series: "",
@@ -34,13 +33,21 @@ const draft = reactive({
   seriesEn: "",
   summaryEn: "",
   noteEn: "",
+  seoTitle: "",
+  seoDescription: "",
+  seoKeywords: "",
+  seoTitleEn: "",
+  seoDescriptionEn: "",
+  seoKeywordsEn: "",
 });
 const newImageUrl = ref("");
+const seoPreviewLang = ref<"zh" | "en">("zh");
+const featuredLimitReached = computed(() => !draft.featured && props.featuredCount >= 5);
 
 function fill(product?: Product) {
   draft.id = product?.id ?? "";
   draft.name = product?.name ?? "";
-  draft.category = product?.category ?? "incense";
+  draft.category = product?.category ?? "scent";
   draft.price = product?.price ?? 0;
   draft.unit = product?.unit ?? "件";
   draft.series = product?.series ?? "";
@@ -60,6 +67,81 @@ function fill(product?: Product) {
   draft.seriesEn = product?.seriesEn ?? "";
   draft.summaryEn = product?.summaryEn ?? "";
   draft.noteEn = product?.noteEn ?? "";
+  draft.seoTitle = product?.seoTitle ?? "";
+  draft.seoDescription = product?.seoDescription ?? "";
+  draft.seoKeywords = product?.seoKeywords ?? "";
+  draft.seoTitleEn = product?.seoTitleEn ?? "";
+  draft.seoDescriptionEn = product?.seoDescriptionEn ?? "";
+  draft.seoKeywordsEn = product?.seoKeywordsEn ?? "";
+}
+
+const catEnMap: Record<Category, string> = {
+  scent: "Incense & Moxa",
+  tea: "Tea & Drinks",
+  tableware: "Tea & Incense Ware",
+  textile: "Home Textiles",
+};
+
+const previewTitle = computed(() => {
+  if (seoPreviewLang.value === "en") {
+    const base = draft.seoTitleEn.trim() || [draft.nameEn.trim() || draft.name.trim(), draft.seriesEn.trim() || catEnMap[draft.category]].filter(Boolean).join(" · ");
+    return base ? `${base} — Velnora` : "Velnora Product";
+  }
+  const catLabel = categories.find((c) => c.id === draft.category)?.label ?? "";
+  const base = draft.seoTitle.trim() || [draft.name.trim(), draft.series.trim() || catLabel].filter(Boolean).join(" · ");
+  return base ? `${base} — Velnora` : "Velnora 商品详情";
+});
+
+const previewDesc = computed(() => {
+  if (seoPreviewLang.value === "en") {
+    return (
+      draft.seoDescriptionEn.trim() ||
+      [draft.summaryEn.trim(), draft.noteEn.trim(), draft.spec.trim()].filter(Boolean).join(" · ") ||
+      "Fragrance & handcrafted home objects curated by Velnora."
+    );
+  }
+  return (
+    draft.seoDescription.trim() ||
+    [draft.summary.trim(), draft.note.trim(), draft.scent.trim(), draft.spec.trim()].filter(Boolean).join(" · ") ||
+    "Velnora 甄选香氛、茶与饮、手作器物、织物与家居好物。"
+  );
+});
+
+const previewUrl = computed(() => {
+  const pid = isNew.value ? draft.id.trim() || "1001" : props.productId || "1001";
+  return `https://velnorashop.duckdns.org/product/${pid}`;
+});
+
+function autoGenerateSeo() {
+  const catLabel = categories.find((c) => c.id === draft.category)?.label ?? "";
+  const catEn = catEnMap[draft.category];
+  if (draft.name.trim()) {
+    draft.seoTitle = [draft.name.trim(), draft.series.trim() || catLabel, "Velnora"].filter(Boolean).join(" - ");
+    draft.seoDescription = [
+      draft.name.trim(),
+      draft.summary.trim(),
+      draft.note.trim(),
+      draft.scent.trim() ? `香调：${draft.scent.trim()}` : "",
+      draft.spec.trim() ? `规格：${draft.spec.trim()}` : "",
+      draft.origin.trim() ? `产地：${draft.origin.trim()}` : "",
+    ]
+      .filter(Boolean)
+      .join("，")
+      .slice(0, 155);
+    draft.seoKeywords = [draft.name.trim(), catLabel, draft.series.trim(), draft.scent.trim(), draft.origin.trim(), "Velnora"]
+      .filter(Boolean)
+      .join(", ");
+  }
+  const enName = draft.nameEn.trim() || draft.name.trim();
+  if (enName) {
+    draft.seoTitleEn = [enName, draft.seriesEn.trim() || catEn, "Velnora"].filter(Boolean).join(" - ");
+    draft.seoDescriptionEn = [enName, draft.summaryEn.trim() || draft.summary.trim(), draft.noteEn.trim() || draft.note.trim(), "Worldwide shipping at Velnora."]
+      .filter(Boolean)
+      .join(". ")
+      .slice(0, 155);
+    draft.seoKeywordsEn = [enName, catEn, draft.seriesEn.trim(), "Velnora", "handcrafted"].filter(Boolean).join(", ");
+  }
+  ElMessage.success(L("已根据商品信息生成 SEO 内容", "SEO metadata generated from product info"));
 }
 
 function addImage() {
@@ -110,34 +192,34 @@ async function load() {
   loading.value = true;
   try {
     const products = await api.products();
-    const product = products.find((item) => item.id === route.params.id);
+    const product = products.find((item) => item.id === props.productId);
     if (!product) {
-      ElMessage.error("没有这件商品");
-      router.push("/products");
+      ElMessage.error(L("没有这件商品", "Product not found"));
+      emit("cancel");
       return;
     }
     fill(product);
   } catch (cause) {
-    ElMessage.error(cause instanceof Error ? cause.message : "没有读到商品");
+    ElMessage.error(cause instanceof Error ? cause.message : L("没有读到商品", "Failed to load product"));
   } finally {
     loading.value = false;
   }
 }
 
-watch(() => route.params.id, load, { immediate: true });
+watch(() => props.productId, load, { immediate: true });
 
 async function save() {
   if (!draft.name.trim()) {
-    ElMessage.warning("请填写商品名称");
+    ElMessage.warning(L("请填写商品名称", "Please enter a product name"));
     return;
   }
   if (isNew.value && draft.id.trim() && !/^\d{1,12}$/.test(draft.id.trim())) {
-    ElMessage.warning("编号只支持纯数字");
+    ElMessage.warning(L("编号只支持纯数字", "The product ID must contain digits only"));
     return;
   }
   const category = categories.find((item) => item.id === draft.category);
   const payload: Product = {
-    id: isNew.value ? draft.id.trim() : String(route.params.id),
+    id: isNew.value ? draft.id.trim() : props.productId,
     name: draft.name.trim(),
     category: draft.category,
     categoryLabel: category?.label ?? "",
@@ -159,15 +241,21 @@ async function save() {
     seriesEn: draft.seriesEn.trim(),
     summaryEn: draft.summaryEn.trim(),
     noteEn: draft.noteEn.trim(),
+    seoTitle: draft.seoTitle.trim(),
+    seoDescription: draft.seoDescription.trim(),
+    seoKeywords: draft.seoKeywords.trim(),
+    seoTitleEn: draft.seoTitleEn.trim(),
+    seoDescriptionEn: draft.seoDescriptionEn.trim(),
+    seoKeywordsEn: draft.seoKeywordsEn.trim(),
   };
 
   saving.value = true;
   try {
     await api.saveProduct(payload, isNew.value);
-    ElMessage.success("保存成功");
-    router.push("/products");
+    ElMessage.success(L("保存成功", "Product saved"));
+    emit("saved");
   } catch (cause) {
-    ElMessage.error(cause instanceof Error ? cause.message : "保存失败");
+    ElMessage.error(cause instanceof Error ? cause.message : L("保存失败", "Save failed"));
   } finally {
     saving.value = false;
   }
@@ -175,11 +263,11 @@ async function save() {
 </script>
 
 <template>
-  <el-card shadow="never" v-loading="loading">
+  <el-card class="product-edit-card" shadow="never" v-loading="loading">
     <template #header>
       <div style="display: flex; align-items: center; justify-content: space-between">
         <div style="display: flex; align-items: center; gap: 10px">
-          <el-button :icon="ArrowLeft" text @click="router.push('/products')">{{ t("product.back") }}</el-button>
+          <el-button :icon="ArrowLeft" text @click="emit('cancel')">{{ t("product.back") }}</el-button>
           <strong>{{ isNew ? t("product.new") : `${t("product.edit")}：${draft.name}` }}</strong>
         </div>
         <el-button type="primary" :loading="saving" @click="save">{{ t("product.save") }}</el-button>
@@ -193,7 +281,7 @@ async function save() {
         </el-form-item>
         <el-form-item label="分类" required>
           <el-select v-model="draft.category" style="width: 100%">
-            <el-option v-for="item in categories" :key="item.id" :label="item.label" :value="item.id" />
+            <el-option v-for="item in categories" :key="item.id" :label="catText(item.id)" :value="item.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="价格（元）" required>
@@ -293,8 +381,73 @@ async function save() {
         </div>
       </el-form-item>
 
-      <el-form-item label="设为首页今日一件">
-        <el-switch v-model="draft.featured" active-text="是（首页主推展示）" inactive-text="否" />
+      <el-form-item :label="L('首页主推（最多 5 件）', 'Feature on Home (up to 5)')">
+        <el-switch v-model="draft.featured" :disabled="featuredLimitReached" :active-text="L('已启用', 'On')" :inactive-text="L('未启用', 'Off')" />
+        <el-text v-if="featuredLimitReached" type="warning" style="margin-left: 10px">
+          {{ L("已达到 5 件主推上限，请先取消其他商品的主推。", "Five products are already featured. Unfeature one to add another.") }}
+        </el-text>
+      </el-form-item>
+
+      <el-divider content-position="left">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <span>{{ t("product.seoSection") }}</span>
+          <el-button size="small" type="primary" plain @click="autoGenerateSeo">{{ t("product.seoAuto") }}</el-button>
+        </div>
+      </el-divider>
+
+      <div style="margin-bottom: 18px; padding: 14px 16px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fafafa">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px">
+          <span style="font-size: 12px; font-weight: 600; color: #6b7280">{{ t("product.seoPreview") }}</span>
+          <el-radio-group v-model="seoPreviewLang" size="small">
+            <el-radio-button value="zh">中文</el-radio-button>
+            <el-radio-button value="en">English</el-radio-button>
+          </el-radio-group>
+        </div>
+        <div style="font-size: 12px; color: #202124; margin-bottom: 2px">{{ previewUrl }}</div>
+        <div style="font-size: 18px; color: #1a0dab; font-weight: 500; line-height: 1.3; margin-bottom: 4px">
+          {{ previewTitle }}
+        </div>
+        <div style="font-size: 13px; color: #4d5156; line-height: 1.5">
+          {{ previewDesc }}
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <el-form-item :label="`${t('product.seoTitle')} (${draft.seoTitle.length}/60)`">
+          <el-input v-model="draft.seoTitle" maxlength="160" show-word-limit :placeholder="L('留空则自动使用商品名称 + 分类', 'Auto-generated if left blank')" />
+        </el-form-item>
+        <el-form-item :label="t('product.seoKeywords')">
+          <el-input v-model="draft.seoKeywords" maxlength="255" :placeholder="L('英文逗号分隔，如：暮山线香, 线香, 雪松, Velnora', 'Comma-separated keywords')" />
+        </el-form-item>
+      </div>
+      <el-form-item :label="`${t('product.seoDesc')} (${draft.seoDescription.length}/160)`">
+        <el-input
+          v-model="draft.seoDescription"
+          type="textarea"
+          :rows="2"
+          maxlength="320"
+          show-word-limit
+          :placeholder="L('建议 80~160 字，突出卖点、香调、材质与规格，留空自动从商品简介生成', 'Recommended 80-160 chars; auto-generated if blank')"
+        />
+      </el-form-item>
+
+      <div class="form-grid">
+        <el-form-item :label="`${t('product.seoTitleEn')} (${draft.seoTitleEn.length}/60)`">
+          <el-input v-model="draft.seoTitleEn" maxlength="160" show-word-limit placeholder="e.g. Dusk Incense - Handmade Cedar Incense | Velnora" />
+        </el-form-item>
+        <el-form-item :label="t('product.seoKeywordsEn')">
+          <el-input v-model="draft.seoKeywordsEn" maxlength="255" placeholder="e.g. cedar incense, handmade incense, Velnora" />
+        </el-form-item>
+      </div>
+      <el-form-item :label="`${t('product.seoDescEn')} (${draft.seoDescriptionEn.length}/160)`">
+        <el-input
+          v-model="draft.seoDescriptionEn"
+          type="textarea"
+          :rows="2"
+          maxlength="320"
+          show-word-limit
+          placeholder="Concise English meta description for Google / social sharing"
+        />
       </el-form-item>
     </el-form>
   </el-card>

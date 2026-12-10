@@ -5,6 +5,7 @@ import { Field, Figure, IconButton, PrimaryDock, Row, Screen, Sheet, TabBar } fr
 import { formatYuan, iconFor } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
+import { PwaInstallRow } from "../components/PwaInstallRow";
 
 function maskPhone(phone: string) {
   if (phone.length >= 7) {
@@ -32,7 +33,7 @@ export function AccountPage() {
 
   return (
     <Screen tone="quiet" variant="list" pcWidth="medium" dock={<TabBar current="account" />}>
-      <h1 className="large-title">{t("account.title")}</h1>
+      <h1 className="large-title page-title-compact">{t("account.title")}</h1>
       <div className="stack">
         {user ? (
           <button
@@ -89,6 +90,7 @@ export function AccountPage() {
             <p className="note">{t("account.shippedDesc")}</p>
           </div>
         </div>
+        <PwaInstallRow />
         <div className="glass panel-list">
           <Row
             icon="package"
@@ -117,6 +119,13 @@ export function AccountPage() {
             sub={`${catalog.shop.place} · ${catalog.shop.hours}`}
             chevron
             onClick={() => setStudio(true)}
+          />
+          <Row
+            icon="package"
+            title={L("配送与售后", "Shipping & Returns", "Vận chuyển & hậu mãi")}
+            sub={L("配送说明、退换与问题处理", "Delivery, returns, and issue resolution", "Vận chuyển, đổi trả và xử lý sự cố")}
+            chevron
+            onClick={() => navigate("/service-policy")}
           />
         </div>
       </div>

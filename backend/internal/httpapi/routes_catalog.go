@@ -1,0 +1,10 @@
+package httpapi
+
+import "net/http"
+
+func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/health", s.health)
+	mux.HandleFunc("GET /api/catalog", s.catalog)
+	mux.HandleFunc("GET /api/products", s.products)
+	mux.HandleFunc("GET /api/products/{id}", s.product)
+}

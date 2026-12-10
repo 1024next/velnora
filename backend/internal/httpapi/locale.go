@@ -35,10 +35,22 @@ func localizeProduct(p store.Product, lang string) store.Product {
 		if p.NoteEn != "" {
 			p.Note = p.NoteEn
 		}
+		if p.SeoTitleEn != "" {
+			p.SeoTitle = p.SeoTitleEn
+		}
+		if p.SeoDescriptionEn != "" {
+			p.SeoDescription = p.SeoDescriptionEn
+		}
+		if p.SeoKeywordsEn != "" {
+			p.SeoKeywords = p.SeoKeywordsEn
+		}
 	}
 	p.NameEn = ""
 	p.SeriesEn = ""
 	p.SummaryEn = ""
 	p.NoteEn = ""
+	p.SeoTitleEn = ""
+	p.SeoDescriptionEn = ""
+	p.SeoKeywordsEn = ""
 	return p
 }

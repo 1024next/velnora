@@ -12,6 +12,10 @@ const form = reactive({
   address: "",
   hours: "",
   shipNote: "",
+  seoTitle: "",
+  seoDescription: "",
+  seoKeywords: "",
+  siteUrl: "",
 });
 
 async function load() {
@@ -72,6 +76,40 @@ onMounted(load);
       <el-form-item :label="L('发货说明', 'Shipping Note')">
         <el-input v-model="form.shipNote" :placeholder="L('16:00 前下单，明日寄出', 'Orders before 16:00 ship next day')" />
       </el-form-item>
+
+      <el-divider content-position="left">{{ L("全站 SEO 设置", "Site-wide SEO Settings") }}</el-divider>
+
+      <el-form-item :label="L('站点正式域名 (Site URL)', 'Canonical Site URL')">
+        <el-input v-model="form.siteUrl" placeholder="https://velnorashop.duckdns.org" />
+        <div style="font-size: 12px; color: #6b7280; margin-top: 4px">
+          {{ L("用于生成 Canonical 规范链接、sitemap.xml 与 robots.txt。", "Used for canonical URLs, sitemap.xml, and robots.txt.") }}
+        </div>
+      </el-form-item>
+      <el-form-item :label="`${L('全站默认 SEO 标题', 'Default SEO Title')} (${(form.seoTitle || '').length}/60)`">
+        <el-input v-model="form.seoTitle" maxlength="160" show-word-limit placeholder="Velnora — 香品与艾草、茶与饮、器物、织物与家居生活馆" />
+      </el-form-item>
+      <el-form-item :label="`${L('全站默认 SEO 描述', 'Default Meta Description')} (${(form.seoDescription || '').length}/160)`">
+        <el-input
+          v-model="form.seoDescription"
+          type="textarea"
+          :rows="2"
+          maxlength="320"
+          show-word-limit
+          :placeholder="L('用于首页及未单独配置 SEO 的页面摘要', 'Used for home page and fallback meta description')"
+        />
+      </el-form-item>
+      <el-form-item :label="L('全站默认 SEO 关键词', 'Default SEO Keywords')">
+        <el-input v-model="form.seoKeywords" maxlength="255" placeholder="Velnora, 香氛, 茶叶, 手作器物, 家居, fragrance, tea, home goods" />
+      </el-form-item>
+
+      <div v-if="form.siteUrl" style="display: flex; gap: 12px; font-size: 13px; margin-top: 4px">
+        <el-link type="primary" :href="`${form.siteUrl.replace(/\/+$/, '')}/sitemap.xml`" target="_blank">
+          {{ L("查看 sitemap.xml", "View sitemap.xml") }}
+        </el-link>
+        <el-link type="primary" :href="`${form.siteUrl.replace(/\/+$/, '')}/robots.txt`" target="_blank">
+          {{ L("查看 robots.txt", "View robots.txt") }}
+        </el-link>
+      </div>
     </el-form>
   </el-card>
 </template>

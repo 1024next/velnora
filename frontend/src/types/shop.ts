@@ -1,74 +1,18 @@
-export type Category = "incense" | "vessel" | "textile" | "candle";
-
-export interface Shop {
-  name: string;
-  place: string;
-  address: string;
-  hours: string;
-  shipNote: string;
-}
-
-export interface Week {
-  values: number[];
-  unit: string;
-}
-
-export interface Product {
-  id: string;
-  name: string;
-  category: Category;
-  categoryLabel: string;
-  price: number;
-  unit: string;
-  series: string;
-  summary: string;
-  note: string;
-  spec: string;
-  origin: string;
-  scent?: string;
-  stock: number;
-  burn?: string;
-  featured?: boolean;
-  pairsWith?: string;
-  image?: string;
-  images?: string[];
-  nameEn?: string;
-  summaryEn?: string;
-  noteEn?: string;
-  seriesEn?: string;
-}
-
-export interface Catalog {
-  shop: Shop;
-  week: Week;
-  products: Product[];
-}
-
-export interface Contact {
-  name: string;
-  phone: string;
-  address: string;
-  note?: string;
-}
-
-export interface OrderItem {
-  productId: string;
-  name: string;
-  price: number;
-  qty: number;
-  unit: string;
-}
-
-export type OrderStatus = "pending" | "shipped" | "done";
-
-export interface Order {
-  id: string;
-  createdAt: string;
-  status: OrderStatus;
-  items: OrderItem[];
-  total: number;
-  contact: Contact;
-}
+export type {
+  Catalog,
+  Category,
+  Contact,
+  Order,
+  OrderItem,
+  OrderStatus,
+  Product,
+  ProductPageResult,
+  Review,
+  Shop,
+  SupportMessage,
+  SupportThread,
+  Week,
+} from "../../../shared/api-contracts";
 
 export interface CartLine {
   productId: string;

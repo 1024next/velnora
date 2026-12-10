@@ -16,15 +16,18 @@ export function App() {
   useEffect(() => {
     void refreshMe();
     const sync = () => {
+      if (document.visibilityState !== "visible") return;
       void refreshCatalog();
       void refreshOrders();
     };
     sync();
-    const timer = window.setInterval(sync, 15000);
+    const timer = window.setInterval(sync, 60000);
     window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
     };
   }, [refreshCatalog, refreshOrders, refreshMe]);
 

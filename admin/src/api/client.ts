@@ -10,10 +10,13 @@ export function setToken(token: string) {
 }
 
 export class ApiError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
     super(message);
-    this.status = status;
+    this.name = "ApiError";
   }
 }
 
@@ -21,20 +24,23 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   const headers = new Headers(init.headers);
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (init.body) headers.set("Content-Type", "application/json");
+  if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   let response: Response;
   try {
     response = await fetch(path, { ...init, headers });
   } catch {
-    throw new ApiError(0, "后端没有连上");
+    throw new ApiError("网络连接失败，请稍后重试", 0, "NETWORK_ERROR");
   }
-  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (response.status === 204) return undefined as T;
+  const data = (await response.json().catch(() => null)) as (T & { error?: string; message?: string; code?: string }) | null;
   if (response.status === 401) {
     if (!path.endsWith("/login") && !path.endsWith("/register")) {
       setToken("");
     }
-    throw new ApiError(401, data.error || "请先登录");
+    throw new ApiError(data?.error || data?.message || "请先登录", 401, data?.code);
   }
-  if (!response.ok) throw new ApiError(response.status, data.error || "请求没有完成");
-  return data;
+  if (!response.ok) {
+    throw new ApiError(data?.error || data?.message || `请求失败（${response.status}）`, response.status, data?.code);
+  }
+  return data as T;
 }

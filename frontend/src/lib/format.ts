@@ -33,10 +33,10 @@ export function formatMonthDay(iso: string, locale?: Locale) {
 }
 
 export function iconFor(category: string) {
-  if (category === "incense") return "incense";
-  if (category === "vessel") return "vessel";
-  if (category === "textile") return "textile";
-  if (category === "candle") return "flame";
+  if (category === "scent") return "incense";
+  if (category === "tea") return "vessel";
+  if (category === "tableware") return "shelf";
+  if (category === "textile") return "home";
   return "shelf";
 }
 

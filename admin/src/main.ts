@@ -8,7 +8,6 @@ import Admins from "./views/Admins.vue";
 import Customers from "./views/Customers.vue";
 import Dashboard from "./views/Dashboard.vue";
 import Orders from "./views/Orders.vue";
-import ProductEdit from "./views/ProductEdit.vue";
 import Products from "./views/Products.vue";
 import Reviews from "./views/Reviews.vue";
 import Settings from "./views/Settings.vue";
@@ -21,7 +20,8 @@ const router = createRouter({
     { path: "/", redirect: "/dashboard" },
     { path: "/dashboard", component: Dashboard, meta: { title: "数据概览" } },
     { path: "/products", component: Products, meta: { title: "商品管理" } },
-    { path: "/products/:id", component: ProductEdit, meta: { title: "编辑商品" } },
+    { path: "/products/new", redirect: { path: "/products", query: { edit: "new" } } },
+    { path: "/products/:id", redirect: (to) => ({ path: "/products", query: { edit: String(to.params.id) } }) },
     { path: "/orders", component: Orders, meta: { title: "订单管理" } },
     { path: "/reviews", component: Reviews, meta: { title: "评价管理" } },
     { path: "/support", component: Support, meta: { title: "客服消息" } },

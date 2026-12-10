@@ -13,20 +13,19 @@ export const zh = {
   "common.stockLeft": "剩",
   "common.soldOut": "已售罄",
   "common.goShop": "去选购",
+  "common.backToTop": "回到顶部",
   "common.langName": "简体中文",
 
   // Categories
-  "cat.incense": "线香",
-  "cat.vessel": "器物",
-  "cat.textile": "织物",
-  "cat.candle": "烛火",
+  "cat.scent": "香品与艾草",
+  "cat.tea": "茶叶与饮品",
+  "cat.tableware": "茶器与香具",
+  "cat.textile": "家居布艺",
 
   // Home
   "home.featuredBadge": "主推新品",
-  "home.searchPlaceholder": "搜索线香、器物、织物、烛火",
-  "home.picks": "精选推荐",
+  "home.searchPlaceholder": "搜索香品与艾草、茶叶与饮品、茶器与香具、家居布艺",
   "home.allCount": "全部 {n} 件",
-  "home.trending": "热销与新品",
   "home.goBrowse": "去选购",
   "home.loadMore": "下滑加载更多 · 已显示 {shown} / {total} 件",
   "home.loadedAll": "已展示全部 {total} 件商品",
@@ -65,7 +64,7 @@ export const zh = {
   // Cart
   "cart.title": "口袋",
   "cart.empty": "口袋还是空的",
-  "cart.emptyDesc": "去挑几件喜欢的香氛或器物吧。",
+  "cart.emptyDesc": "为日常添一缕香、一盏茶，或一件钟爱的器物。",
   "cart.total": "合计",
   "cart.checkout": "去结算",
   "cart.recommend": "顺手搭配",

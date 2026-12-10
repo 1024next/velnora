@@ -15,20 +15,19 @@ export const en: Record<MessageKey, string> = {
   "common.stockLeft": "Left",
   "common.soldOut": "Sold out",
   "common.goShop": "Browse Shop",
+  "common.backToTop": "Back to top",
   "common.langName": "English",
 
   // Categories
-  "cat.incense": "Incense",
-  "cat.vessel": "Vessels",
-  "cat.textile": "Textiles",
-  "cat.candle": "Candles",
+  "cat.scent": "Incense & Moxa",
+  "cat.tea": "Tea & Drinks",
+  "cat.tableware": "Tea & Incense Ware",
+  "cat.textile": "Home Textiles",
 
   // Home
   "home.featuredBadge": "Featured",
-  "home.searchPlaceholder": "Search incense, vessels, textiles, candles",
-  "home.picks": "Editor's Picks",
+  "home.searchPlaceholder": "Search incense & moxa, tea & drinks, tea & incense ware, home textiles",
   "home.allCount": "All {n} items",
-  "home.trending": "Trending & New",
   "home.goBrowse": "Shop all",
   "home.loadMore": "Scroll for more · {shown} / {total}",
   "home.loadedAll": "Showing all {total} products",
@@ -67,7 +66,7 @@ export const en: Record<MessageKey, string> = {
   // Cart
   "cart.title": "Bag",
   "cart.empty": "Your bag is empty",
-  "cart.emptyDesc": "Explore our curated scents and objects.",
+  "cart.emptyDesc": "Find a little fragrance, fine tea, or a piece made for everyday rituals.",
   "cart.total": "Total",
   "cart.checkout": "Checkout",
   "cart.recommend": "You may also like",

@@ -15,20 +15,19 @@ export const vi: Record<MessageKey, string> = {
   "common.stockLeft": "Còn",
   "common.soldOut": "Hết hàng",
   "common.goShop": "Mua sắm ngay",
+  "common.backToTop": "Lên đầu trang",
   "common.langName": "Tiếng Việt",
 
   // Categories
-  "cat.incense": "Nhang trầm",
-  "cat.vessel": "Đồ gốm",
-  "cat.textile": "Vải dệt",
-  "cat.candle": "Nến thơm",
+  "cat.scent": "Hương & ngải cứu",
+  "cat.tea": "Trà & đồ uống",
+  "cat.tableware": "Đồ trà & đồ hương",
+  "cat.textile": "Vải vóc gia dụng",
 
   // Home
   "home.featuredBadge": "Nổi bật",
-  "home.searchPlaceholder": "Tìm nhang, đồ gốm, vải dệt, nến thơm",
-  "home.picks": "Gợi ý chọn lọc",
+  "home.searchPlaceholder": "Tìm hương liệu & ngải cứu, trà & đồ uống, đồ trà & đồ hương, vải vóc gia dụng",
   "home.allCount": "Tất cả {n} món",
-  "home.trending": "Bán chạy & Mới về",
   "home.goBrowse": "Xem tất cả",
   "home.loadMore": "Kéo để xem thêm · {shown} / {total}",
   "home.loadedAll": "Đã hiển thị tất cả {total} sản phẩm",
@@ -67,7 +66,7 @@ export const vi: Record<MessageKey, string> = {
   // Cart
   "cart.title": "Giỏ hàng",
   "cart.empty": "Giỏ hàng đang trống",
-  "cart.emptyDesc": "Khám phá hương thơm và đồ thủ công tinh tuyển.",
+  "cart.emptyDesc": "Thêm chút hương thơm, trà ngon hoặc món đồ thủ công cho mỗi ngày.",
   "cart.total": "Tổng cộng",
   "cart.checkout": "Thanh toán",
   "cart.recommend": "Có thể bạn cũng thích",

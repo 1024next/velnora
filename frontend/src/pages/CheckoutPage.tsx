@@ -150,6 +150,13 @@ export function CheckoutPage() {
           <Row title={L("商品总价", "Subtotal", "Tạm tính")} value={formatYuan(total)} />
           <Row title={L("配送方式", "Shipping", "Vận chuyển")} value={L("免运费", "Free Shipping", "Miễn phí")} />
           <Row title={L("发货说明", "Fulfillment", "Giao hàng")} value={L(catalog.shop.shipNote, "Ships within 24–48h globally", "Gửi hàng toàn cầu trong 24–48 giờ")} />
+          <Row
+            icon="package"
+            title={L("配送与售后政策", "Shipping & returns policy", "Chính sách vận chuyển & đổi trả")}
+            sub={L("查看配送说明与问题处理方式", "Delivery details and help with order issues", "Thông tin giao hàng và hỗ trợ đơn hàng")}
+            chevron
+            onClick={() => navigate("/service-policy")}
+          />
         </div>
 
         {!token ? (

@@ -2,18 +2,26 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { SmartImage } from "../components/SmartImage";
-import { IconButton, LangToggle, Pill, Row, Screen, SectionLabel, Sheet, TabBar } from "../components/ui";
+import { BackToTop, IconButton, LangToggle, Pill, Row, Screen, Sheet, TabBar } from "../components/ui";
 import { soldCount } from "../lib/format";
 import { useI18n } from "../lib/i18n";
+import { resolveAbsoluteUrl, resolveSiteOrigin, usePageSeo } from "../lib/seo";
 import { useShopStore } from "../stores/useShopStore";
 import type { Category, Product } from "../types/shop";
 
-const actions: Array<{ id: Category; label: string; icon: string }> = [
-  { id: "incense", label: "线香", icon: "incense" },
-  { id: "vessel", label: "器物", icon: "vessel" },
-  { id: "textile", label: "织物", icon: "textile" },
-  { id: "candle", label: "烛火", icon: "flame" },
+const actions: Array<{ id: Category; icon: string }> = [
+  { id: "scent", icon: "incense" },
+  { id: "tea", icon: "vessel" },
+  { id: "tableware", icon: "shelf" },
+  { id: "textile", icon: "home" },
 ];
+
+const categoryCardLines: Record<Category, Record<"zh" | "en" | "vi", [string, string]>> = {
+  scent: { zh: ["香品", "艾草"], en: ["Incense", "Moxa"], vi: ["Hương liệu", "ngải cứu"] },
+  tea: { zh: ["茶叶", "饮品"], en: ["Tea", "Drinks"], vi: ["Trà", "đồ uống"] },
+  tableware: { zh: ["茶器", "香具"], en: ["Tea Ware", "Incense"], vi: ["Đồ trà", "Đồ hương"] },
+  textile: { zh: ["家居", "布艺"], en: ["Home", "Textiles"], vi: ["Vải vóc", "gia dụng"] },
+};
 
 let savedHomeVisibleCount = 12;
 
@@ -21,6 +29,7 @@ export function HomePage() {
   const navigate = useNavigate();
   const { locale, setLocale, t, L, formatPrice, count, catLabel, productText } = useI18n();
   const catalog = useShopStore((state) => state.catalog);
+  const loadMoreProducts = useShopStore((state) => state.loadMoreProducts);
   const products = catalog.products;
   const [studioOpen, setStudioOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(savedHomeVisibleCount);
@@ -30,44 +39,71 @@ export function HomePage() {
 
   const featured = products.find((product) => product.featured) ?? products[0];
 
-  const featuredSlides = useMemo(() => {
-    const slides: Product[] = [];
-    if (featured) slides.push(featured);
-    for (const p of products) {
-      if (slides.length >= 3) break;
-      if (slides.some((s) => s.id === p.id || s.category === p.category)) continue;
-      if (p.stock > 0) slides.push(p);
-    }
-    return slides;
-  }, [featured, products]);
+  const homeSeo = useMemo(() => {
+    const shop = catalog.shop;
+    const shopName = shop.name || "Velnora";
+    const origin = resolveSiteOrigin(shop.siteUrl);
+    const defaultTitle = L(
+      `${shopName} — 香品与艾草、茶与饮、器物、织物与家居生活馆`,
+      `${shopName} — Incense & Moxa, Tea, Objects & Home Goods`,
+      `${shopName} — Hương liệu & ngải cứu, trà, đồ dùng và gia dụng`,
+    );
+    const defaultDesc = L(
+      `${shopName} 甄选香品与艾草、茶与饮、手作器物、织物与家居好物，支持全球直邮与多币种结算。`,
+      `Discover incense, moxa, tea, handcrafted objects, textiles, and home goods at ${shopName}. Worldwide shipping.`,
+      `Khám phá hương liệu, ngải cứu, trà, đồ thủ công, vải vóc và gia dụng tại ${shopName}. Giao hàng toàn cầu.`,
+    );
+    const title = locale === "zh" && shop.seoTitle ? shop.seoTitle : defaultTitle;
+    const description = locale === "zh" && shop.seoDescription ? shop.seoDescription : defaultDesc;
+    const cover = featured?.images?.[0] || featured?.image;
 
-  const picks = useMemo(() => {
-    const picked: Product[] = [];
-    for (const action of actions) {
-      const candidate = products.find((p) => p.category === action.id && p.id !== featured?.id);
-      if (candidate) picked.push(candidate);
-    }
-    return picked;
-  }, [featured?.id, products]);
+    return {
+      title,
+      description,
+      keywords: shop.seoKeywords || "Velnora, 香品, 艾草, 艾灸, 茶叶, 手作器物, 家居, incense, moxa, tea, home goods",
+      canonicalPath: "/",
+      siteUrl: shop.siteUrl,
+      ogType: "website" as const,
+      image: cover ? resolveAbsoluteUrl(origin, cover) : undefined,
+      locale,
+      jsonLd: [
+        {
+          "@type": "Organization",
+          name: shopName,
+          url: `${origin}/`,
+        },
+        {
+          "@type": "WebSite",
+          name: shopName,
+          url: `${origin}/`,
+        },
+      ],
+    };
+  }, [L, catalog.shop, featured, locale]);
+
+  usePageSeo(homeSeo);
+
+  const featuredSlides = useMemo(() => {
+    return products.filter((product) => product.featured).slice(0, 5);
+  }, [products]);
 
   const mixedFeed = useMemo(() => {
-    const pickIds = new Set(picks.map((p) => p.id));
     const buckets: Record<Category, Product[]> = {
-      incense: [],
-      vessel: [],
+      scent: [],
+      tea: [],
+      tableware: [],
       textile: [],
-      candle: [],
     };
     for (const p of products) {
-      if (pickIds.has(p.id)) continue;
+      if (p.featured) continue;
       buckets[p.category]?.push(p);
     }
     const result: Product[] = [];
     const maxLen = Math.max(
-      buckets.incense.length,
-      buckets.vessel.length,
+      buckets.scent.length,
+      buckets.tea.length,
+      buckets.tableware.length,
       buckets.textile.length,
-      buckets.candle.length,
     );
     for (let i = 0; i < maxLen; i += 1) {
       for (const action of actions) {
@@ -76,10 +112,10 @@ export function HomePage() {
       }
     }
     return result;
-  }, [picks, products]);
+  }, [products]);
 
   const arrivals = mixedFeed.slice(0, visibleCount);
-  const hasMore = visibleCount < mixedFeed.length;
+  const hasMore = visibleCount < mixedFeed.length || catalog.hasMore === true;
 
   useEffect(() => {
     const el = sentinelRef.current;
@@ -87,18 +123,28 @@ export function HomePage() {
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          setVisibleCount((prev) => {
-            const next = Math.min(prev + 12, mixedFeed.length);
-            savedHomeVisibleCount = next;
-            return next;
-          });
+          if (visibleCount < mixedFeed.length) {
+            setVisibleCount((prev) => {
+              const next = Math.min(prev + 12, mixedFeed.length);
+              savedHomeVisibleCount = next;
+              return next;
+            });
+          } else if (catalog.hasMore) {
+            void loadMoreProducts().then(() => {
+              setVisibleCount((prev) => {
+                const next = prev + 12;
+                savedHomeVisibleCount = next;
+                return next;
+              });
+            });
+          }
         }
       },
       { rootMargin: "220px" },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [hasMore, mixedFeed.length]);
+  }, [catalog.hasMore, hasMore, loadMoreProducts, mixedFeed.length, visibleCount]);
 
   function openSearch() {
     sessionStorage.setItem("velnora-focus-search", "1");
@@ -107,7 +153,7 @@ export function HomePage() {
 
   return (
     <Screen tone="scenic" variant="hero" dock={<TabBar current="home" />}>
-      <header className="toolbar home-mobile-toolbar" style={{ marginBottom: 14 }}>
+      <header className="toolbar home-mobile-toolbar">
         <Pill onClick={() => setStudioOpen(true)}>
           {catalog.shop.name} · {L("中国", "Global", "Việt Nam")}
         </Pill>
@@ -130,7 +176,7 @@ export function HomePage() {
                 if (idx !== heroIndex) setHeroIndex(idx);
               }}
             >
-              {featuredSlides.map((item) => (
+              {featuredSlides.map((item, idx) => (
                 <button
                   key={item.id}
                   type="button"
@@ -143,7 +189,8 @@ export function HomePage() {
                     alt={productText(item, "name")}
                     width={152}
                     height={152}
-                    loading="eager"
+                    loading={idx === 0 ? "eager" : "lazy"}
+                    fetchPriority={idx === 0 ? "high" : "auto"}
                   />
                   <div className="home-featured-info">
                     <span className="home-featured-badge">
@@ -183,7 +230,20 @@ export function HomePage() {
         ) : null}
         <button type="button" className="glass search pressable" style={{ marginBottom: 0 }} onClick={openSearch}>
           <Icon name="search" size={16} />
-          <span style={{ color: "var(--ink-3)", fontSize: "15px" }}>{t("home.searchPlaceholder")}</span>
+          <span
+            style={{
+              color: "var(--ink-3)",
+              fontSize: "15px",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              minWidth: 0,
+              flex: 1,
+              textAlign: "left",
+            }}
+          >
+            {t("home.searchPlaceholder")}
+          </span>
         </button>
 
         <div className="actions">
@@ -192,20 +252,20 @@ export function HomePage() {
               key={action.id}
               type="button"
               className="glass action pressable"
+              aria-label={catLabel(action.id)}
               onClick={() => navigate(`/shop/${action.id}`)}
             >
               <Icon name={action.icon} size={22} />
-              <span>{catLabel(action.id)}</span>
+              <span className="action-label">
+                {categoryCardLines[action.id][locale].map((line) => <span key={line}>{line}</span>)}
+              </span>
             </button>
           ))}
         </div>
 
         <div>
-          <div className="section-head">
-            <SectionLabel>{t("home.picks")}</SectionLabel>
-          </div>
           <div className="product-grid">
-            {picks.map((product) => (
+            {arrivals.map((product) => (
               <button
                 key={product.id}
                 type="button"
@@ -228,39 +288,6 @@ export function HomePage() {
               </button>
             ))}
           </div>
-        </div>
-
-        <div>
-          <div className="section-head">
-            <SectionLabel>{t("home.trending")}</SectionLabel>
-          </div>
-          <div className="product-grid">
-            {arrivals.map((product) => (
-              <button
-                key={product.id}
-                type="button"
-                className="glass product-card pressable"
-                onClick={() => navigate(`/product/${product.id}`)}
-              >
-                <SmartImage className="product-card-img" src={product.image} alt={productText(product, "name")} />
-                <div className="product-card-body">
-                  <h3 className="product-card-name">{productText(product, "name")}</h3>
-                  <p className="product-card-sub">
-                    <span style={product.featured ? { color: "var(--amber)", fontWeight: 600 } : undefined}>
-                      {product.featured ? L("今日主推", "Featured", "Nổi bật") : catLabel(product.category)}
-                    </span>{" "}
-                    · {productText(product, "summary")}
-                  </p>
-                  <div className="product-card-foot">
-                    <span className="product-card-price">{formatPrice(product.price)}</span>
-                    <span className="product-card-stock">
-                      {L(`已售 ${soldCount(product.id)}`, `${soldCount(product.id)} sold`, `Đã bán ${soldCount(product.id)}`)}
-                    </span>
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
           <div ref={sentinelRef} style={{ padding: "14px 0 4px", textAlign: "center" }}>
             <p className="note" style={{ margin: 0 }}>
               {hasMore
@@ -270,9 +297,9 @@ export function HomePage() {
                     `Kéo để xem thêm · ${arrivals.length} / ${count(mixedFeed.length, "item")}`,
                   )
                 : L(
-                    `已显示全部 ${count(products.length, "item")}`,
-                    `Showing all ${count(products.length, "item")}`,
-                    `Đã hiển thị tất cả ${count(products.length, "item")}`,
+                    `已显示全部 ${count(mixedFeed.length, "item")}`,
+                    `Showing all ${count(mixedFeed.length, "item")}`,
+                    `Đã hiển thị tất cả ${count(mixedFeed.length, "item")}`,
                   )}
             </p>
           </div>
@@ -341,6 +368,7 @@ export function HomePage() {
           </div>
         </Sheet>
       ) : null}
+      <BackToTop />
     </Screen>
   );
 }

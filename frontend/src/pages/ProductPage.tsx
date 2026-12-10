@@ -4,29 +4,38 @@ import { Icon } from "../components/Icon";
 import { ProductGallery } from "../components/product/ProductGallery";
 import { ProductLightbox } from "../components/product/ProductLightbox";
 import { SmartImage } from "../components/SmartImage";
-import { IconButton, Row, Screen, SectionLabel, Sheet } from "../components/ui";
+import { BackToTop, IconButton, Row, Screen, SectionLabel, Sheet } from "../components/ui";
+import { reviewApi } from "../api";
 import { useI18n } from "../lib/i18n";
+import { resolveAbsoluteUrl, resolveSiteOrigin, usePageSeo } from "../lib/seo";
 import { useShopStore } from "../stores/useShopStore";
-
-interface ProductReview {
-  id: number;
-  productId: string;
-  author: string;
-  rating: number;
-  content: string;
-  createdAt: string;
-}
+import type { Review } from "../types/shop";
 
 export function ProductPage() {
   const navigate = useNavigate();
   const { id = "" } = useParams();
-  const { t, L, formatPrice, count, unit, catLabel, productText } = useI18n();
+  const { locale, t, L, formatPrice, count, unit, catLabel, productText } = useI18n();
+  const shop = useShopStore((state) => state.catalog.shop);
   const products = useShopStore((state) => state.catalog.products);
   const cart = useShopStore((state) => state.cart);
   const token = useShopStore((state) => state.token);
   const addToCart = useShopStore((state) => state.addToCart);
+  const ensureProduct = useShopStore((state) => state.ensureProduct);
 
   const product = products.find((item) => item.id === id);
+  const [fetchingProduct, setFetchingProduct] = useState(false);
+
+  useEffect(() => {
+    if (!id || product) return;
+    let active = true;
+    setFetchingProduct(true);
+    void ensureProduct(id).finally(() => {
+      if (active) setFetchingProduct(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [ensureProduct, id, product]);
   const pair = products.find((item) => item.id === product?.pairsWith);
   const [copied, setCopied] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
@@ -36,7 +45,7 @@ export function ProductPage() {
   const reviewsRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 
-  const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewText, setReviewText] = useState("");
@@ -48,9 +57,8 @@ export function ProductPage() {
   useEffect(() => {
     if (!id) return;
     let active = true;
-    fetch(`/api/products/${encodeURIComponent(id)}/reviews`)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: ProductReview[]) => {
+    reviewApi.list(id)
+      .then((data) => {
         if (active && Array.isArray(data)) setReviews(data);
       })
       .catch(() => {});
@@ -67,11 +75,8 @@ export function ProductPage() {
       return;
     }
     setEligibility(null);
-    fetch(`/api/products/${encodeURIComponent(id)}/review-eligibility`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => (res.ok ? res.json() : { reason: "login" }))
-      .then((data: { reason?: string }) => {
+    reviewApi.eligibility(id, token)
+      .then((data) => {
         if (active) setEligibility(data.reason ?? "login");
       })
       .catch(() => {
@@ -87,25 +92,13 @@ export function ProductPage() {
     setReviewPending(true);
     setReviewError("");
     try {
-      const res = await fetch(`/api/products/${encodeURIComponent(product.id)}/reviews`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          rating: reviewRating,
-          content: reviewText.trim(),
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as ProductReview & { error?: string };
-      if (!res.ok) {
-        setReviewError(data.error || L("评价没有提交成功", "Could not submit review", "Không thể gửi đánh giá"));
-        return;
-      }
+      const data = await reviewApi.create(product.id, reviewRating, reviewText.trim(), token);
       setReviews((prev) => [data, ...prev]);
       setReviewText("");
       setReviewRating(5);
       setReviewOpen(false);
-    } catch {
-      setReviewError(L("网络不通，请稍后再试", "Network error, please retry", "Lỗi mạng, vui lòng thử lại"));
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : L("网络不通，请稍后再试", "Network error, please retry", "Lỗi mạng, vui lòng thử lại"));
     } finally {
       setReviewPending(false);
     }
@@ -147,6 +140,115 @@ export function ProductPage() {
     if (product.image) return [product.image];
     return [];
   }, [product]);
+
+  const productSeo = useMemo(() => {
+    const shopName = shop.name || "Velnora";
+    if (!product) {
+      return {
+        title: `${t("product.notFound")} — ${shopName}`,
+        description: t("product.notFoundDesc"),
+        noindex: true,
+        locale,
+        siteUrl: shop.siteUrl,
+      };
+    }
+    const origin = resolveSiteOrigin(shop.siteUrl);
+    const localizedName = productText(product, "name");
+    const localizedSeries = productText(product, "series");
+    const localizedSummary = productText(product, "summary");
+    const localizedNote = productText(product, "note");
+    const localizedCat = catLabel(product.category);
+    const productPath = `/product/${product.id}`;
+    const productUrl = resolveAbsoluteUrl(origin, productPath);
+    const galleryAbs = gallery.map((u) => resolveAbsoluteUrl(origin, u)).filter(Boolean);
+
+    const priceCurrency = locale === "en" ? "USD" : locale === "vi" ? "VND" : "CNY";
+    const priceAmount =
+      locale === "en"
+        ? (product.price / 7.2).toFixed(2)
+        : locale === "vi"
+          ? String(Math.round((product.price * 3500) / 1000) * 1000)
+          : String(product.price);
+
+    const title =
+      product.seoTitle?.trim() ||
+      `${[localizedName, localizedSeries || localizedCat].filter(Boolean).join(" · ")} — ${shopName}`;
+    const description =
+      product.seoDescription?.trim() ||
+      [localizedSummary, localizedNote, product.scent, product.spec, product.origin].filter(Boolean).join(" · ") ||
+      shop.seoDescription ||
+      localizedName;
+    const keywords =
+      product.seoKeywords?.trim() ||
+      [localizedName, localizedCat, localizedSeries, product.scent, product.origin, shopName].filter(Boolean).join(", ");
+
+    const productSchema: Record<string, unknown> = {
+      "@type": "Product",
+      name: localizedName,
+      description,
+      sku: product.id,
+      category: localizedCat,
+      brand: { "@type": "Brand", name: shopName },
+      offers: {
+        "@type": "Offer",
+        url: productUrl,
+        priceCurrency,
+        price: priceAmount,
+        availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+        itemCondition: "https://schema.org/NewCondition",
+      },
+    };
+    if (galleryAbs.length > 0) {
+      productSchema.image = galleryAbs;
+    }
+    if (reviews.length > 0) {
+      productSchema.aggregateRating = {
+        "@type": "AggregateRating",
+        ratingValue: avgRating,
+        reviewCount: reviews.length,
+        bestRating: "5",
+        worstRating: "1",
+      };
+      productSchema.review = reviews.slice(0, 10).map((r) => ({
+        "@type": "Review",
+        author: { "@type": "Person", name: r.author || "Customer" },
+        datePublished: r.createdAt,
+        reviewBody: r.content,
+        reviewRating: {
+          "@type": "Rating",
+          ratingValue: String(r.rating),
+          bestRating: "5",
+          worstRating: "1",
+        },
+      }));
+    }
+
+    const breadcrumbSchema: Record<string, unknown> = {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: t("tab.home"), item: `${origin}/` },
+        { "@type": "ListItem", position: 2, name: t("tab.shop"), item: `${origin}/shop` },
+        { "@type": "ListItem", position: 3, name: localizedCat, item: `${origin}/shop/${product.category}` },
+        { "@type": "ListItem", position: 4, name: localizedName, item: productUrl },
+      ],
+    };
+
+    return {
+      title,
+      description,
+      keywords,
+      canonicalPath: productPath,
+      siteUrl: shop.siteUrl,
+      ogType: "product" as const,
+      image: galleryAbs[0],
+      locale,
+      priceAmount,
+      priceCurrency,
+      jsonLd: [productSchema, breadcrumbSchema],
+    };
+  }, [avgRating, catLabel, gallery, locale, product, productText, reviews, shop.name, shop.seoDescription, shop.siteUrl, t]);
+
+  usePageSeo(productSeo);
 
   const inCart = cart.find((line) => line.productId === id)?.qty ?? 0;
   const cartTotalCount = cart.reduce((sum, line) => sum + line.qty, 0);
@@ -225,11 +327,16 @@ export function ProductPage() {
         <header className="toolbar">
           <IconButton name="back" label={t("common.back")} onClick={goBack} />
         </header>
-        <h1 className="large-title">{t("product.notFound")}</h1>
-        <p className="note">{t("product.notFoundDesc")}</p>
+        <h1 className="large-title">{fetchingProduct ? L("加载中…", "Loading…", "Đang tải…") : t("product.notFound")}</h1>
+        {!fetchingProduct ? <p className="note">{t("product.notFoundDesc")}</p> : null}
       </Screen>
     );
   }
+
+  const localizedProductName = productText(product, "name").toLowerCase();
+  const isCandle = localizedProductName.includes("蜡烛") || localizedProductName.includes("candle") ||
+    /小时|hours?/.test(product.burn ?? "");
+  const isTextile = /(亚麻|棉|布|毯|围巾|手巾|手帕|袜|被|枕|窗帘|围裙|linen|cotton|cloth|towel|blanket|scarf|apron|curtain|pillow|fabric)/i.test(localizedProductName);
 
   const addLabel =
     product.stock <= 0
@@ -366,9 +473,17 @@ export function ProductPage() {
             </span>
             <span className="pdp-service-item">
               <Icon name="check" size={13} />
-              {L("破损包赔", "Safe Packaging", "Đổi trả nếu vỡ")}
+              {L("售后有客服", "After-sales support", "Có hỗ trợ hậu mãi")}
             </span>
           </div>
+          <button
+            type="button"
+            className="text-btn pdp-policy-link"
+            onClick={() => navigate("/service-policy")}
+          >
+            {L("查看配送与售后政策", "Shipping & returns policy", "Chính sách vận chuyển & đổi trả")}
+            <Icon name="chevron" size={13} className="chevron" />
+          </button>
         </div>
 
         <div className="glass panel-list">
@@ -474,29 +589,41 @@ export function ProductPage() {
             <div className="pdp-detail-block">
               <h3>{L("使用与养护", "Care & Usage", "Hướng dẫn sử dụng & bảo quản")}</h3>
               <p>
-                {product.category === "incense"
+                {product.category === "tea"
+                  ? L(
+                      "请按商品包装建议冲泡，并密封避光、防潮保存。",
+                      "Follow the brewing guidance on the package. Store sealed, away from light and moisture.",
+                      "Pha theo hướng dẫn trên bao bì. Bảo quản kín, tránh ánh sáng và độ ẩm.",
+                    )
+                  : product.category === "scent" && isCandle
+                    ? L(
+                        "每次点燃前将烛芯修剪至约 5 mm；首次点燃可让表层蜡液均匀融化。",
+                        "Trim the wick to about 5 mm before each burn. On the first use, let the wax melt evenly across the surface.",
+                        "Cắt bấc còn khoảng 5 mm trước mỗi lần đốt. Ở lần đầu, để sáp tan đều trên bề mặt.",
+                      )
+                    : product.category === "scent"
                   ? L(
                       "点燃顶端待明火熄灭后置于耐热香插上，建议在通风处使用，避免风口直吹。",
                       "Light the tip until it glows, gently fan out the flame, and place on a heat-resistant holder in a ventilated space.",
                       "Đốt đầu nhang cho đến khi cháy đỏ, quạt nhẹ tắt lửa rồi đặt lên đế chịu nhiệt ở nơi thoáng gió.",
                     )
-                  : product.category === "candle"
-                    ? L(
-                        "每次点燃前建议修剪烛芯至 5mm，首次燃烧至表面蜡液融平可减少挂壁。",
-                        "Trim the wick to 5mm before each burn and allow the wax pool to reach the edge on the first lighting.",
-                        "Cắt bấc còn 5mm trước khi đốt và để sáp tan đều bề mặt ở lần đốt đầu tiên.",
-                      )
-                    : product.category === "vessel"
+                  : product.category === "tableware"
                       ? L(
                           "建议用温水与中性洗剂轻柔手洗，避免钢丝球擦拭，洗后自然晾干。",
                           "Hand wash with mild soap and warm water. Dry naturally with a soft cloth.",
                           "Rửa nhẹ bằng nước ấm và xà phòng dịu nhẹ, tránh dùng cọ kim loại và để khô tự nhiên.",
                         )
-                      : L(
+                      : product.category === "textile" && isTextile
+                        ? L(
                           "建议冷水轻柔手洗或套袋机洗，阴凉处自然悬挂晾干以保持织物手感。",
                           "Gentle machine wash cold or hand wash. Hang dry in shade to preserve natural fibers.",
                           "Giặt tay nhẹ với nước lạnh hoặc giặt máy chế độ nhẹ, phơi trong bóng râm để giữ độ mềm của vải.",
-                        )}
+                          )
+                        : L(
+                            "请按商品材质与随附说明进行养护，避免使用可能损伤表面的清洁方式。",
+                            "Care for the item according to its material and included instructions. Avoid cleaning methods that may damage the surface.",
+                            "Bảo quản theo chất liệu và hướng dẫn đi kèm. Tránh cách vệ sinh có thể làm hỏng bề mặt.",
+                          )}
               </p>
             </div>
             {gallery[1] ? (
@@ -571,6 +698,7 @@ export function ProductPage() {
         onChange={setLightboxIndex}
         onClose={() => setLightboxIndex(null)}
       />
+      <BackToTop />
     </Screen>
   );
 }

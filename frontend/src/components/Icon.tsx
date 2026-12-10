@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  ArrowUp,
   Bell,
   Check,
   ChevronLeft,
@@ -38,6 +39,7 @@ import {
 
 const icons: Record<string, LucideIcon> = {
   arrow: ArrowUpRight,
+  up: ArrowUp,
   bell: Bell,
   back: ChevronLeft,
   share: Share,

@@ -40,9 +40,9 @@ export function NotificationsPage() {
       icon: "sparkles",
       title: L("全新 100 件工作室现货已上架", "100 Studio Pieces Now Live", "100 sản phẩm thủ công mới đã lên kệ"),
       sub: L(
-        "涵盖线香、器物、织物、烛火四大系列，欢迎选购。",
-        "Explore incense, ceramic vessels, textiles, and candles.",
-        "Khám phá nhang trầm, đồ gốm, vải dệt và nến thơm.",
+        "涵盖香品与艾草、茶与饮、器物、织物与家居四大分类，欢迎选购。",
+        "Explore fragrance, tea and drinks, objects, textiles, and home goods.",
+        "Khám phá hương thơm, trà, đồ dùng, vải vóc và gia dụng.",
       ),
       to: "/shop",
     },

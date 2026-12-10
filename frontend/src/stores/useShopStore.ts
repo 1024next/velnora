@@ -1,11 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { ApiError, catalogApi, customerAuthApi, orderApi } from "../api";
 import { seedCatalog } from "../lib/seed";
 import type { Locale } from "../lib/i18n";
-import type { Address, CartLine, Catalog, Contact, CustomerUser, Order } from "../types/shop";
+import type { Address, CartLine, Catalog, Contact, CustomerUser, Order, Product } from "../types/shop";
 
 interface ShopState {
   catalog: Catalog;
+  catalogLoadingMore: boolean;
   cart: CartLine[];
   orders: Order[];
   favorites: string[];
@@ -15,6 +17,8 @@ interface ShopState {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   refreshCatalog: () => Promise<void>;
+  loadMoreProducts: () => Promise<void>;
+  ensureProduct: (productId: string) => Promise<Product | null>;
   refreshOrders: () => Promise<void>;
   refreshMe: () => Promise<void>;
   login: (phone: string, password: string) => Promise<CustomerUser>;
@@ -57,6 +61,7 @@ export const useShopStore = create<ShopState>()(
   persist(
     (set, get) => ({
       catalog: seedCatalog,
+      catalogLoadingMore: false,
       cart: [],
       orders: [],
       favorites: [],
@@ -78,19 +83,68 @@ export const useShopStore = create<ShopState>()(
       refreshCatalog: async () => {
         try {
           const locale = get().locale;
-          const res = await fetch("/api/catalog", {
-            headers: {
-              "Accept-Language": locale,
-              "X-Locale": locale,
-            },
-          });
-          if (!res.ok) return;
-          const data = (await res.json()) as Catalog;
+          const data = await catalogApi.catalog(locale);
           if (data.shop && Array.isArray(data.products)) {
             set({ catalog: data });
           }
         } catch {
           /* keep fallback catalog offline */
+        }
+      },
+
+      loadMoreProducts: async () => {
+        const { catalog, catalogLoadingMore, locale } = get();
+        if (catalogLoadingMore || catalog.hasMore === false) return;
+        const nextPage = (catalog.page ?? 1) + 1;
+        const pageSize = catalog.pageSize ?? 24;
+        set({ catalogLoadingMore: true });
+        try {
+          const data = await catalogApi.products({ page: nextPage, pageSize }, locale);
+          if (!Array.isArray(data.items)) return;
+          set((state) => {
+            const seen = new Set(state.catalog.products.map((p) => p.id));
+            const merged = [...state.catalog.products];
+            for (const item of data.items) {
+              if (!seen.has(item.id)) {
+                seen.add(item.id);
+                merged.push(item);
+              }
+            }
+            return {
+              catalog: {
+                ...state.catalog,
+                products: merged,
+                total: data.total,
+                page: data.page,
+                pageSize: data.pageSize,
+                hasMore: data.hasMore,
+              },
+            };
+          });
+        } catch {
+          /* ignore network errors */
+        } finally {
+          set({ catalogLoadingMore: false });
+        }
+      },
+
+      ensureProduct: async (productId: string) => {
+        const existing = get().catalog.products.find((p) => p.id === productId);
+        if (existing) return existing;
+        try {
+          const product = await catalogApi.product(productId, get().locale);
+          set((state) => {
+            if (state.catalog.products.some((p) => p.id === product.id)) return state;
+            return {
+              catalog: {
+                ...state.catalog,
+                products: [...state.catalog.products, product],
+              },
+            };
+          });
+          return product;
+        } catch {
+          return null;
         }
       },
 
@@ -100,9 +154,7 @@ export const useShopStore = create<ShopState>()(
         const next = await Promise.all(
           current.map(async (order) => {
             try {
-              const res = await fetch(`/api/orders/${order.id}`);
-              if (!res.ok) return order;
-              return (await res.json()) as Order;
+              return await orderApi.get(order.id, get().token);
             } catch {
               return order;
             }
@@ -115,53 +167,24 @@ export const useShopStore = create<ShopState>()(
         const token = get().token;
         if (!token) return;
         try {
-          const res = await fetch("/api/auth/me", {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          if (res.status === 401) {
-            set({ token: "", user: null });
-            return;
-          }
-          if (!res.ok) return;
-          const user = (await res.json()) as CustomerUser;
+          const user = await customerAuthApi.me(token);
           set({ user });
-        } catch {
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            set({ token: "", user: null });
+          }
           /* keep cached session offline */
         }
       },
 
       login: async (phone, password) => {
-        const res = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone, password }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          token?: string;
-          user?: CustomerUser;
-          error?: string;
-        };
-        if (!res.ok || !data.token || !data.user) {
-          throw new Error(data.error || "登录失败");
-        }
+        const data = await customerAuthApi.login(phone, password);
         set({ token: data.token, user: data.user });
         return data.user;
       },
 
       register: async (phone, password, nickname) => {
-        const res = await fetch("/api/auth/register", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone, password, nickname }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          token?: string;
-          user?: CustomerUser;
-          error?: string;
-        };
-        if (!res.ok || !data.token || !data.user) {
-          throw new Error(data.error || "注册失败");
-        }
+        const data = await customerAuthApi.register(phone, password, nickname);
         set({ token: data.token, user: data.user });
         return data.user;
       },
@@ -171,10 +194,7 @@ export const useShopStore = create<ShopState>()(
         set({ token: "", user: null });
         if (!token) return;
         try {
-          await fetch("/api/auth/logout", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${token}` },
-          });
+          await customerAuthApi.logout(token);
         } catch {
           /* ignore network errors on logout */
         }
@@ -210,12 +230,7 @@ export const useShopStore = create<ShopState>()(
       confirmReceipt: async (orderId) => {
         const token = get().token;
         if (!token) throw new Error("请先登录");
-        const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/confirm`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const data = (await res.json().catch(() => ({}))) as Order & { error?: string };
-        if (!res.ok) throw new Error(data.error || "确认收货没有成功");
+        const data = await orderApi.confirmReceipt(orderId, token);
         set((state) => ({
           orders: state.orders.map((order) => (order.id === orderId ? { ...order, status: data.status } : order)),
         }));
@@ -235,16 +250,11 @@ export const useShopStore = create<ShopState>()(
         if (!token) throw new Error("请先登录再下单");
         const selected = productIds && productIds.length > 0 ? new Set(productIds) : null;
         const itemsToOrder = selected ? cart.filter((line) => selected.has(line.productId)) : cart;
-        const res = await fetch("/api/orders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            items: itemsToOrder.map((line) => ({ productId: line.productId, qty: line.qty })),
-            contact,
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as Order & { error?: string };
-        if (!res.ok) throw new Error(data.error || "订单没有提交");
+        const data = await orderApi.create(
+          itemsToOrder.map((line) => ({ productId: line.productId, qty: line.qty })),
+          contact,
+          token,
+        );
         set({
           orders: [data, ...orders.filter((order) => order.id !== data.id)],
           cart: selected ? cart.filter((line) => !selected.has(line.productId)) : [],

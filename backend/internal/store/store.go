@@ -26,18 +26,22 @@ var (
 const catalogCacheKey = "velnora:catalog"
 
 var categoryLabels = map[string]string{
-	"incense": "线香",
-	"vessel":  "器物",
-	"textile": "织物",
-	"candle":  "烛火",
+	"scent":     "香品与艾草",
+	"tea":       "茶叶与饮品",
+	"tableware": "茶器与香具",
+	"textile":   "家居布艺",
 }
 
 type Shop struct {
-	Name     string `json:"name"`
-	Place    string `json:"place"`
-	Address  string `json:"address"`
-	Hours    string `json:"hours"`
-	ShipNote string `json:"shipNote"`
+	Name           string `json:"name"`
+	Place          string `json:"place"`
+	Address        string `json:"address"`
+	Hours          string `json:"hours"`
+	ShipNote       string `json:"shipNote"`
+	SeoTitle       string `json:"seoTitle,omitempty"`
+	SeoDescription string `json:"seoDescription,omitempty"`
+	SeoKeywords    string `json:"seoKeywords,omitempty"`
+	SiteURL        string `json:"siteUrl,omitempty"`
 }
 
 type Week struct {
@@ -46,28 +50,34 @@ type Week struct {
 }
 
 type Product struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Category      string `json:"category"`
-	CategoryLabel string `json:"categoryLabel"`
-	Price         int    `json:"price"`
-	Unit          string `json:"unit"`
-	Series        string `json:"series"`
-	Summary       string `json:"summary"`
-	Note          string `json:"note"`
-	Spec          string `json:"spec"`
-	Origin        string `json:"origin"`
-	Scent         string `json:"scent,omitempty"`
-	Stock         int    `json:"stock"`
-	Burn          string `json:"burn,omitempty"`
-	Featured      bool     `json:"featured,omitempty"`
-	PairsWith     string   `json:"pairsWith,omitempty"`
-	Image         string   `json:"image,omitempty"`
-	Images        []string `json:"images,omitempty"`
-	NameEn        string   `json:"nameEn,omitempty"`
-	SummaryEn     string `json:"summaryEn,omitempty"`
-	NoteEn        string `json:"noteEn,omitempty"`
-	SeriesEn      string `json:"seriesEn,omitempty"`
+	ID               string   `json:"id"`
+	Name             string   `json:"name"`
+	Category         string   `json:"category"`
+	CategoryLabel    string   `json:"categoryLabel"`
+	Price            int      `json:"price"`
+	Unit             string   `json:"unit"`
+	Series           string   `json:"series"`
+	Summary          string   `json:"summary"`
+	Note             string   `json:"note"`
+	Spec             string   `json:"spec"`
+	Origin           string   `json:"origin"`
+	Scent            string   `json:"scent,omitempty"`
+	Stock            int      `json:"stock"`
+	Burn             string   `json:"burn,omitempty"`
+	Featured         bool     `json:"featured,omitempty"`
+	PairsWith        string   `json:"pairsWith,omitempty"`
+	Image            string   `json:"image,omitempty"`
+	Images           []string `json:"images,omitempty"`
+	NameEn           string   `json:"nameEn,omitempty"`
+	SummaryEn        string   `json:"summaryEn,omitempty"`
+	NoteEn           string   `json:"noteEn,omitempty"`
+	SeriesEn         string   `json:"seriesEn,omitempty"`
+	SeoTitle         string   `json:"seoTitle,omitempty"`
+	SeoDescription   string   `json:"seoDescription,omitempty"`
+	SeoKeywords      string   `json:"seoKeywords,omitempty"`
+	SeoTitleEn       string   `json:"seoTitleEn,omitempty"`
+	SeoDescriptionEn string   `json:"seoDescriptionEn,omitempty"`
+	SeoKeywordsEn    string   `json:"seoKeywordsEn,omitempty"`
 }
 
 type Catalog struct {
@@ -127,11 +137,15 @@ type Store struct {
 func defaultCatalog() Catalog {
 	return Catalog{
 		Shop: Shop{
-			Name:     "Velnora",
-			Place:    "杭州",
-			Address:  "西湖区天目山路 188 号",
-			Hours:    "周二至周日 11:00–19:00",
-			ShipNote: "16:00 前下单，明日寄出",
+			Name:           "Velnora",
+			Place:          "杭州",
+			Address:        "西湖区天目山路 188 号",
+			Hours:          "周二至周日 11:00–19:00",
+			ShipNote:       "16:00 前下单，明日寄出",
+			SeoTitle:       "Velnora — 香品与艾草、茶叶与饮品、茶器与香具、家居布艺生活馆",
+			SeoDescription: "Velnora 甄选香品与艾草、茶叶与饮品、茶器与香具、家居布艺好物，支持全球直邮与多币种结算。",
+			SeoKeywords:    "Velnora, 香氛, 茶叶, 手作器物, 家居, fragrance, tea, home goods",
+			SiteURL:        "https://velnorashop.duckdns.org",
 		},
 		Week: Week{
 			Values: []int{2, 4, 5, 4, 6, 3, 2},
@@ -184,6 +198,10 @@ func Open(cfg Config) (*Store, error) {
 			return nil, err
 		}
 		if err := s.seedIfEmpty(ctx); err != nil {
+			_ = s.Close()
+			return nil, err
+		}
+		if err := s.seedDemoProductsIfMissing(ctx); err != nil {
 			_ = s.Close()
 			return nil, err
 		}
@@ -276,6 +294,9 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 	if err := s.ensureProductColumns(ctx); err != nil {
 		return err
 	}
+	if err := s.migrateCategoryKeys(ctx); err != nil {
+		return err
+	}
 	if err := s.ensureSupportSchema(ctx); err != nil {
 		return err
 	}
@@ -292,9 +313,11 @@ func (s *Store) seedIfEmpty(ctx context.Context) error {
 		weekJSON, _ := json.Marshal(seed.Week.Values)
 		_, err := s.db.ExecContext(
 			ctx,
-			`INSERT INTO shop_settings (id, name, place, address, hours, ship_note, week_values, week_unit)
-			 VALUES (1, ?, ?, ?, ?, ?, ?, ?)`,
-			seed.Shop.Name, seed.Shop.Place, seed.Shop.Address, seed.Shop.Hours, seed.Shop.ShipNote, string(weekJSON), seed.Week.Unit,
+			`INSERT INTO shop_settings (id, name, place, address, hours, ship_note, seo_title, seo_description, seo_keywords, site_url, week_values, week_unit)
+			 VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			seed.Shop.Name, seed.Shop.Place, seed.Shop.Address, seed.Shop.Hours, seed.Shop.ShipNote,
+			seed.Shop.SeoTitle, seed.Shop.SeoDescription, seed.Shop.SeoKeywords, seed.Shop.SiteURL,
+			string(weekJSON), seed.Week.Unit,
 		)
 		if err != nil {
 			return err
@@ -313,15 +336,47 @@ func (s *Store) seedIfEmpty(ctx context.Context) error {
 		imagesJSON, _ := json.Marshal(p.Images)
 		_, err := s.db.ExecContext(
 			ctx,
-			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.ID, p.Name, p.Category, p.CategoryLabel, p.Price, p.Unit, p.Series, p.Summary, p.Note, p.Spec, p.Origin, p.Scent, p.Stock, p.Burn, p.Featured, p.PairsWith, p.Image, string(imagesJSON), p.NameEn, p.SeriesEn, p.SummaryEn, p.NoteEn,
+			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en, seo_title, seo_description, seo_keywords, seo_title_en, seo_description_en, seo_keywords_en)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ID, p.Name, p.Category, p.CategoryLabel, p.Price, p.Unit, p.Series, p.Summary, p.Note, p.Spec, p.Origin, p.Scent, p.Stock, p.Burn, p.Featured, p.PairsWith, p.Image, string(imagesJSON), p.NameEn, p.SeriesEn, p.SummaryEn, p.NoteEn, p.SeoTitle, p.SeoDescription, p.SeoKeywords, p.SeoTitleEn, p.SeoDescriptionEn, p.SeoKeywordsEn,
 		)
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *Store) seedDemoProductsIfMissing(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, p := range seedDemoProductsFromCatalog() {
+		imagesJSON, _ := json.Marshal(p.Images)
+		_, err := tx.ExecContext(ctx,
+			`INSERT IGNORE INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en, seo_title, seo_description, seo_keywords, seo_title_en, seo_description_en, seo_keywords_en)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ID, p.Name, p.Category, p.CategoryLabel, p.Price, p.Unit, p.Series, p.Summary, p.Note, p.Spec, p.Origin, p.Scent,
+			p.Stock, p.Burn, p.Featured, p.PairsWith, p.Image, string(imagesJSON), p.NameEn, p.SeriesEn, p.SummaryEn, p.NoteEn,
+			p.SeoTitle, p.SeoDescription, p.SeoKeywords, p.SeoTitleEn, p.SeoDescriptionEn, p.SeoKeywordsEn)
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func seedDemoProductsFromCatalog() []Product {
+	all := defaultCatalog().Products
+	demo := make([]Product, 0, 1000)
+	for _, p := range all {
+		if strings.HasPrefix(p.ID, "demo-") {
+			demo = append(demo, p)
+		}
+	}
+	return demo
 }
 
 func (s *Store) invalidateCatalog(ctx context.Context) {
@@ -353,13 +408,17 @@ func (s *Store) Catalog() Catalog {
 	var weekRaw []byte
 	err := s.db.QueryRowContext(
 		ctx,
-		`SELECT name, place, address, hours, ship_note, week_values, week_unit FROM shop_settings WHERE id = 1`,
+		`SELECT name, place, address, hours, ship_note, IFNULL(seo_title, ''), IFNULL(seo_description, ''), IFNULL(seo_keywords, ''), IFNULL(site_url, ''), week_values, week_unit FROM shop_settings WHERE id = 1`,
 	).Scan(
 		&catalog.Shop.Name,
 		&catalog.Shop.Place,
 		&catalog.Shop.Address,
 		&catalog.Shop.Hours,
 		&catalog.Shop.ShipNote,
+		&catalog.Shop.SeoTitle,
+		&catalog.Shop.SeoDescription,
+		&catalog.Shop.SeoKeywords,
+		&catalog.Shop.SiteURL,
 		&weekRaw,
 		&catalog.Week.Unit,
 	)
@@ -369,7 +428,7 @@ func (s *Store) Catalog() Catalog {
 
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, '')
+		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, ''), IFNULL(seo_title, ''), IFNULL(seo_description, ''), IFNULL(seo_keywords, ''), IFNULL(seo_title_en, ''), IFNULL(seo_description_en, ''), IFNULL(seo_keywords_en, '')
 		 FROM products ORDER BY featured DESC, created_at ASC`,
 	)
 	if err == nil {
@@ -382,6 +441,8 @@ func (s *Store) Catalog() Catalog {
 				&p.Series, &p.Summary, &p.Note, &p.Spec, &p.Origin, &p.Scent,
 				&p.Stock, &p.Burn, &p.Featured, &p.PairsWith, &p.Image,
 				&imagesRaw, &p.NameEn, &p.SeriesEn, &p.SummaryEn, &p.NoteEn,
+				&p.SeoTitle, &p.SeoDescription, &p.SeoKeywords,
+				&p.SeoTitleEn, &p.SeoDescriptionEn, &p.SeoKeywordsEn,
 			); scanErr == nil {
 				if imagesRaw != "" {
 					_ = json.Unmarshal([]byte(imagesRaw), &p.Images)
@@ -417,18 +478,30 @@ func (s *Store) Product(id string) (Product, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var p Product
+	var imagesRaw string
 	err := s.db.QueryRowContext(
 		ctx,
-		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image
+		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, ''), IFNULL(seo_title, ''), IFNULL(seo_description, ''), IFNULL(seo_keywords, ''), IFNULL(seo_title_en, ''), IFNULL(seo_description_en, ''), IFNULL(seo_keywords_en, '')
 		 FROM products WHERE id = ?`,
 		id,
 	).Scan(
 		&p.ID, &p.Name, &p.Category, &p.CategoryLabel, &p.Price, &p.Unit,
 		&p.Series, &p.Summary, &p.Note, &p.Spec, &p.Origin, &p.Scent,
 		&p.Stock, &p.Burn, &p.Featured, &p.PairsWith, &p.Image,
+		&imagesRaw, &p.NameEn, &p.SeriesEn, &p.SummaryEn, &p.NoteEn,
+		&p.SeoTitle, &p.SeoDescription, &p.SeoKeywords,
+		&p.SeoTitleEn, &p.SeoDescriptionEn, &p.SeoKeywordsEn,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Product{}, ErrNotFound
+	}
+	if err == nil {
+		if imagesRaw != "" {
+			_ = json.Unmarshal([]byte(imagesRaw), &p.Images)
+		}
+		if len(p.Images) == 0 && p.Image != "" {
+			p.Images = []string{p.Image}
+		}
 	}
 	return p, err
 }
@@ -676,6 +749,12 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		return Product{}, ErrInvalid
 	}
 	product.Name = strings.TrimSpace(product.Name)
+	product.SeoTitle = strings.TrimSpace(product.SeoTitle)
+	product.SeoDescription = strings.TrimSpace(product.SeoDescription)
+	product.SeoKeywords = strings.TrimSpace(product.SeoKeywords)
+	product.SeoTitleEn = strings.TrimSpace(product.SeoTitleEn)
+	product.SeoDescriptionEn = strings.TrimSpace(product.SeoDescriptionEn)
+	product.SeoKeywordsEn = strings.TrimSpace(product.SeoKeywordsEn)
 	product.CategoryLabel = label
 	if strings.TrimSpace(product.Unit) == "" {
 		product.Unit = "件"
@@ -726,8 +805,14 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 				}
 			}
 			if product.Featured {
+				featuredCount := 0
 				for i := range s.catalog.Products {
-					s.catalog.Products[i].Featured = false
+					if s.catalog.Products[i].Featured {
+						featuredCount++
+					}
+				}
+				if featuredCount >= 5 {
+					return Product{}, errors.New("首页主推最多选择 5 件商品")
 				}
 			}
 			s.catalog.Products = append(s.catalog.Products, product)
@@ -745,8 +830,14 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		}
 		product.ID = id
 		if product.Featured {
+			featuredCount := 0
 			for i := range s.catalog.Products {
-				s.catalog.Products[i].Featured = false
+				if s.catalog.Products[i].ID != id && s.catalog.Products[i].Featured {
+					featuredCount++
+				}
+			}
+			if featuredCount >= 5 {
+				return Product{}, errors.New("首页主推最多选择 5 件商品")
 			}
 		}
 		s.catalog.Products[idx] = product
@@ -762,8 +853,18 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 	defer func() { _ = tx.Rollback() }()
 
 	if product.Featured {
-		if _, err := tx.ExecContext(ctx, `UPDATE products SET featured = 0`); err != nil {
-			return Product{}, err
+		var featuredCount int
+		var countErr error
+		if creating {
+			countErr = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM products WHERE featured = 1`).Scan(&featuredCount)
+		} else {
+			countErr = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM products WHERE featured = 1 AND id <> ?`, id).Scan(&featuredCount)
+		}
+		if countErr != nil {
+			return Product{}, countErr
+		}
+		if featuredCount >= 5 {
+			return Product{}, errors.New("首页主推最多选择 5 件商品")
 		}
 	}
 
@@ -791,12 +892,14 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		}
 		_, err := tx.ExecContext(
 			ctx,
-			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO products (id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, images, name_en, series_en, summary_en, note_en, seo_title, seo_description, seo_keywords, seo_title_en, seo_description_en, seo_keywords_en)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			product.ID, product.Name, product.Category, product.CategoryLabel, product.Price, product.Unit,
 			product.Series, product.Summary, product.Note, product.Spec, product.Origin, product.Scent,
 			product.Stock, product.Burn, product.Featured, product.PairsWith, product.Image,
 			string(imagesJSON), product.NameEn, product.SeriesEn, product.SummaryEn, product.NoteEn,
+			product.SeoTitle, product.SeoDescription, product.SeoKeywords,
+			product.SeoTitleEn, product.SeoDescriptionEn, product.SeoKeywordsEn,
 		)
 		if err != nil {
 			return Product{}, err
@@ -806,12 +909,14 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		res, err := tx.ExecContext(
 			ctx,
 			`UPDATE products
-			 SET name=?, category=?, category_label=?, price=?, unit=?, series=?, summary=?, note=?, spec=?, origin=?, scent=?, stock=?, burn=?, featured=?, pairs_with=?, image=?, images=?, name_en=?, series_en=?, summary_en=?, note_en=?
+			 SET name=?, category=?, category_label=?, price=?, unit=?, series=?, summary=?, note=?, spec=?, origin=?, scent=?, stock=?, burn=?, featured=?, pairs_with=?, image=?, images=?, name_en=?, series_en=?, summary_en=?, note_en=?, seo_title=?, seo_description=?, seo_keywords=?, seo_title_en=?, seo_description_en=?, seo_keywords_en=?
 			 WHERE id=?`,
 			product.Name, product.Category, product.CategoryLabel, product.Price, product.Unit,
 			product.Series, product.Summary, product.Note, product.Spec, product.Origin, product.Scent,
 			product.Stock, product.Burn, product.Featured, product.PairsWith, product.Image,
 			string(imagesJSON), product.NameEn, product.SeriesEn, product.SummaryEn, product.NoteEn,
+			product.SeoTitle, product.SeoDescription, product.SeoKeywords,
+			product.SeoTitleEn, product.SeoDescriptionEn, product.SeoKeywordsEn,
 			product.ID,
 		)
 		if err != nil {
@@ -843,6 +948,10 @@ func (s *Store) UpdateShop(shop Shop) (Shop, error) {
 	shop.Address = strings.TrimSpace(shop.Address)
 	shop.Hours = strings.TrimSpace(shop.Hours)
 	shop.ShipNote = strings.TrimSpace(shop.ShipNote)
+	shop.SeoTitle = strings.TrimSpace(shop.SeoTitle)
+	shop.SeoDescription = strings.TrimSpace(shop.SeoDescription)
+	shop.SeoKeywords = strings.TrimSpace(shop.SeoKeywords)
+	shop.SiteURL = strings.TrimRight(strings.TrimSpace(shop.SiteURL), "/")
 
 	if s.db == nil {
 		s.mu.Lock()
@@ -855,8 +964,9 @@ func (s *Store) UpdateShop(shop Shop) (Shop, error) {
 	defer cancel()
 	_, err := s.db.ExecContext(
 		ctx,
-		`UPDATE shop_settings SET name=?, place=?, address=?, hours=?, ship_note=? WHERE id = 1`,
+		`UPDATE shop_settings SET name=?, place=?, address=?, hours=?, ship_note=?, seo_title=?, seo_description=?, seo_keywords=?, site_url=? WHERE id = 1`,
 		shop.Name, shop.Place, shop.Address, shop.Hours, shop.ShipNote,
+		shop.SeoTitle, shop.SeoDescription, shop.SeoKeywords, shop.SiteURL,
 	)
 	if err != nil {
 		return Shop{}, err

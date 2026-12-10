@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { Plus, Search } from "@element-plus/icons-vue";
 import { api, categories, type Product } from "../api";
 import { catText, L, locale } from "../i18n";
+import ProductEdit from "./ProductEdit.vue";
 
 const router = useRouter();
+const route = useRoute();
 const products = ref<Product[]>([]);
 const loading = ref(false);
+const editOpen = ref(false);
+const editId = ref("new");
 const keyword = ref("");
 const category = ref("");
 const page = ref(1);
@@ -34,6 +38,31 @@ const paged = computed(() => {
 
 const totalStock = computed(() => products.value.reduce((sum, item) => sum + item.stock, 0));
 const lowStockCount = computed(() => products.value.filter((item) => item.stock <= 5).length);
+const featuredCount = computed(() => products.value.filter((item) => item.featured).length);
+
+watch(
+  () => route.query.edit,
+  (value) => {
+    if (typeof value !== "string") return;
+    editId.value = value;
+    editOpen.value = true;
+  },
+  { immediate: true },
+);
+
+function openEditor(id = "new") {
+  void router.push({ path: "/products", query: { edit: id } });
+}
+
+function closeEditor() {
+  editOpen.value = false;
+  if (route.query.edit) void router.replace({ path: "/products", query: {} });
+}
+
+async function savedEditor() {
+  closeEditor();
+  await load();
+}
 
 async function load() {
   loading.value = true;
@@ -90,7 +119,7 @@ onMounted(load);
             <el-option v-for="item in categories" :key="item.id" :label="catText(item.id)" :value="item.id" />
           </el-select>
         </div>
-        <el-button type="primary" :icon="Plus" @click="router.push('/products/new')">
+        <el-button type="primary" :icon="Plus" @click="openEditor()">
           {{ L("新增商品", "New Product") }}
         </el-button>
       </div>
@@ -111,11 +140,12 @@ onMounted(load);
         <el-table-column prop="name" :label="L('商品名称', 'Product')" min-width="180">
           <template #default="{ row }">
             <div style="display: flex; align-items: center; gap: 8px">
-              <strong>{{ locale === "en" && row.nameEn ? row.nameEn : row.name }}</strong>
+              <strong>{{ locale !== "zh" && row.nameEn ? row.nameEn : row.name }}</strong>
               <el-tag v-if="row.featured" type="warning" size="small">{{ L("主推", "Featured") }}</el-tag>
+              <el-tag v-if="row.id.startsWith('demo-')" type="info" size="small">{{ L("演示", "Demo") }}</el-tag>
             </div>
             <div style="font-size: 12px; color: #6b7280">
-              {{ locale === "en" && row.summaryEn ? row.summaryEn : row.summary }}
+              {{ locale !== "zh" && row.summaryEn ? row.summaryEn : row.summary }}
             </div>
           </template>
         </el-table-column>
@@ -138,7 +168,7 @@ onMounted(load);
         <el-table-column prop="spec" :label="L('规格', 'Spec')" min-width="120" />
         <el-table-column :label="L('操作', 'Actions')" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="router.push(`/products/${row.id}`)">{{ L("编辑", "Edit") }}</el-button>
+            <el-button link type="primary" @click="openEditor(row.id)">{{ L("编辑", "Edit") }}</el-button>
             <el-popconfirm :title="L('确认从目录移出该商品？', 'Delete this product?')" @confirm="remove(row.id)">
               <template #reference>
                 <el-button link type="danger">{{ L("删除", "Delete") }}</el-button>
@@ -159,5 +189,16 @@ onMounted(load);
         />
       </div>
     </el-card>
+
+    <el-dialog v-model="editOpen" width="min(1120px, calc(100vw - 32px))" top="3vh" destroy-on-close :show-close="false" class="product-edit-modal">
+      <ProductEdit
+        v-if="editOpen"
+        :key="editId"
+        :product-id="editId"
+        :featured-count="featuredCount"
+        @cancel="closeEditor"
+        @saved="savedEditor"
+      />
+    </el-dialog>
   </div>
 </template>

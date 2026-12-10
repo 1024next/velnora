@@ -98,8 +98,13 @@ function PcNav() {
             className="pc-nav-icon pressable"
             aria-label={t("common.search")}
             onClick={() => {
-              sessionStorage.setItem("velnora-focus-search", "1");
-              navigate("/shop");
+              if (pathname.startsWith("/shop")) {
+                sessionStorage.removeItem("velnora-focus-search");
+                window.dispatchEvent(new Event("velnora-focus-shop-search"));
+              } else {
+                sessionStorage.setItem("velnora-focus-search", "1");
+                navigate("/shop");
+              }
             }}
           >
             <Icon name="search" size={17} />
@@ -138,6 +143,31 @@ export function Screen({
       <div className={cx("screen-pad", `variant-${variant}`, `pc-w-${pcWidth}`)}>{children}</div>
       {dock}
     </div>
+  );
+}
+
+export function BackToTop() {
+  const { t } = useI18n();
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const updateVisibility = () => setVisible(window.scrollY > 420);
+    updateVisibility();
+    window.addEventListener("scroll", updateVisibility, { passive: true });
+    return () => window.removeEventListener("scroll", updateVisibility);
+  }, []);
+
+  if (!visible) return null;
+  return (
+    <button
+      type="button"
+      className="glass back-to-top pressable"
+      aria-label={t("common.backToTop")}
+      title={t("common.backToTop")}
+      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+    >
+      <Icon name="up" size={19} />
+    </button>
   );
 }
 
@@ -318,15 +348,17 @@ export function TabBar({ current }: { current: TabKey }) {
           );
         })}
       </nav>
-      <IconButton
-        large
-        name="search"
-        label={t("common.search")}
-        onClick={() => {
-          sessionStorage.setItem("velnora-focus-search", "1");
-          navigate("/shop");
-        }}
-      />
+      {current !== "shop" ? (
+        <IconButton
+          large
+          name="search"
+          label={t("common.search")}
+          onClick={() => {
+            sessionStorage.setItem("velnora-focus-search", "1");
+            navigate("/shop");
+          }}
+        />
+      ) : null}
     </div>
   );
 }

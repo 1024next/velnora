@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { IconButton, Screen } from "../components/ui";
+import { supportApi, type SupportMessage } from "../api";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 import type { Product } from "../types/shop";
@@ -11,13 +12,6 @@ interface ChatMessage {
   role: "agent" | "user";
   text: string;
   time: string;
-}
-
-interface ServerSupportMessage {
-  id: number;
-  sender: "agent" | "user";
-  content: string;
-  createdAt: string;
 }
 
 function getGuestSessionId() {
@@ -61,11 +55,8 @@ export function SupportPage() {
   useEffect(() => {
     let active = true;
     const fetchHistory = () => {
-      const headers: Record<string, string> = {};
-      if (token) headers.Authorization = `Bearer ${token}`;
-      fetch(`/api/support/messages?sessionId=${encodeURIComponent(sessionId.current)}`, { headers })
-        .then((res) => (res.ok ? res.json() : []))
-        .then((rows: ServerSupportMessage[]) => {
+      supportApi.history(sessionId.current, token || undefined)
+        .then((rows: SupportMessage[]) => {
           if (!active || !Array.isArray(rows)) return;
           const mapped: ChatMessage[] = rows.map((r) => ({
             id: `srv-${r.id}`,
@@ -100,22 +91,13 @@ export function SupportPage() {
     const clean = text.trim();
     if (!clean) return;
     setInput("");
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (token) headers.Authorization = `Bearer ${token}`;
     try {
-      const res = await fetch("/api/support/messages", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ sessionId: sessionId.current, content: clean }),
-      });
-      if (res.ok) {
-        const created = (await res.json()) as ServerSupportMessage;
+      const created = await supportApi.send(sessionId.current, clean, token || undefined);
         setMessages((prev) => [
           ...prev,
           { id: `srv-${created.id}`, role: "user", text: created.content, time: created.createdAt.slice(-5) || nowTime() },
         ]);
         return;
-      }
     } catch {
       /* fallback below */
     }

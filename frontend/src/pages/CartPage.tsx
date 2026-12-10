@@ -5,6 +5,14 @@ import { Screen, Sheet, TabBar } from "../components/ui";
 import { formatYuan, iconFor } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
+import type { Category } from "../types/shop";
+
+const emptyCategoryLinks: Array<{ id: Category; icon: string }> = [
+  { id: "scent", icon: "incense" },
+  { id: "tea", icon: "vessel" },
+  { id: "tableware", icon: "shelf" },
+  { id: "textile", icon: "home" },
+];
 
 export function CartPage() {
   const navigate = useNavigate();
@@ -103,8 +111,8 @@ export function CartPage() {
         </>
       }
     >
-      <h1 className="large-title">{t("cart.title")}</h1>
-      <div className={`stack${lines.length > 0 ? " cart-stack" : ""}`}>
+      <h1 className="large-title page-title-compact">{t("cart.title")}</h1>
+      <div className={lines.length > 0 ? "stack cart-stack" : "cart-empty-layout"}>
         {lines.length > 0 ? (
           <div className="glass panel-list cart-list">
             {lines.map((line) => {
@@ -172,9 +180,38 @@ export function CartPage() {
             })}
           </div>
         ) : (
-          <button type="button" className="primary pressable flow-button" onClick={() => navigate("/shop")}>
-            {t("common.goShop")}
-          </button>
+          <>
+            <section className="glass cart-empty-hero">
+              <div className="cart-empty-emblem">
+                <Icon name="bag" size={28} />
+              </div>
+              <h2>{t("cart.empty")}</h2>
+              <p>{t("cart.emptyDesc")}</p>
+              <button type="button" className="primary pressable cart-empty-cta" onClick={() => navigate("/shop")}>
+                {t("common.goShop")}
+                <Icon name="chevron" size={16} />
+              </button>
+            </section>
+            <section className="cart-empty-categories" aria-label={L("浏览分类", "Explore categories", "Khám phá danh mục")}>
+              <div className="section-head">
+                <span className="section-label">{L("从分类开始", "Explore by category", "Khám phá theo danh mục")}</span>
+              </div>
+              <div className="cart-empty-grid">
+                {emptyCategoryLinks.map((category) => (
+                  <button
+                    key={category.id}
+                    type="button"
+                    className="glass cart-empty-category pressable"
+                    onClick={() => navigate(`/shop/${category.id}`)}
+                  >
+                    <Icon name={category.icon} size={19} />
+                    <span>{catLabel(category.id)}</span>
+                    <Icon name="chevron" size={13} className="chevron" />
+                  </button>
+                ))}
+              </div>
+            </section>
+          </>
         )}
 
         {recommended ? (
