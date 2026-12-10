@@ -9,6 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="Velnora" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://picsum.photos" />
     <script>
       (() => {
         let locale = "zh";
@@ -23,6 +24,30 @@
           locale,
           promise: fetch("/api/catalog?page=1&pageSize=24", { headers: { "Accept-Language": locale, "X-Locale": locale } })
             .then((response) => response.ok ? response.json() : null)
+            .then((catalog) => {
+              if (location.pathname !== "/" || !Array.isArray(catalog?.products)) return catalog;
+              const firstProduct = ["scent", "tea", "tableware", "textile"]
+                .map((category) => catalog.products.find((product) => !product.featured && product.category === category && product.image))
+                .find(Boolean);
+              if (firstProduct?.image) {
+                const image = new URL(firstProduct.image, location.href);
+                if (image.hostname === "picsum.photos") {
+                  const match = image.pathname.match(/^\/seed\/(.+)\/\d+\/\d+$/);
+                  if (match) {
+                    const base = `${image.origin}/seed/${match[1]}`;
+                    const link = document.createElement("link");
+                    link.rel = "preload";
+                    link.as = "image";
+                    link.href = `${base}/400/400${image.search}`;
+                    link.setAttribute("imagesrcset", `${base}/400/400${image.search} 400w, ${base}/800/800${image.search} 800w`);
+                    link.setAttribute("imagesizes", "(max-width: 700px) 50vw, 400px");
+                    link.setAttribute("fetchpriority", "high");
+                    document.head.append(link);
+                  }
+                }
+              }
+              return catalog;
+            })
             .catch(() => null),
         };
       })();
