@@ -139,7 +139,42 @@ func (s *Server) adminUpdateCustomer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Password != "" {
-		if err := s.store.RevokeCustomerSessions(id, ""); err != nil { writeStoreError(w, r, err); return }
+		if err := s.store.RevokeCustomerSessions(id, ""); err != nil {
+			writeStoreError(w, r, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, saved)
+}
+
+func (s *Server) adminSendNotification(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		TitleZh      string  `json:"titleZh"`
+		TitleEn      string  `json:"titleEn"`
+		TitleVi      string  `json:"titleVi"`
+		BodyZh       string  `json:"bodyZh"`
+		BodyEn       string  `json:"bodyEn"`
+		BodyVi       string  `json:"bodyVi"`
+		Link         string  `json:"link"`
+		AllCustomers bool    `json:"allCustomers"`
+		CustomerIDs  []int64 `json:"customerIds"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, r, http.StatusBadRequest, "请填写通知内容")
+		return
+	}
+	recipients, err := s.store.SendNotice(store.Notice{
+		TitleZh: body.TitleZh,
+		TitleEn: body.TitleEn,
+		TitleVi: body.TitleVi,
+		BodyZh:  body.BodyZh,
+		BodyEn:  body.BodyEn,
+		BodyVi:  body.BodyVi,
+		Link:    body.Link,
+	}, body.AllCustomers, body.CustomerIDs)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"recipients": recipients})
 }

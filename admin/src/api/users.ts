@@ -1,5 +1,5 @@
 import { request } from "./client";
-import type { AdminUser, CustomerAccount, CustomerActivity } from "./types";
+import type { AdminUser, CustomerAccount, CustomerActivity, SendNotificationInput, SendNotificationResult } from "./types";
 
 export const adminUsersApi = {
   list: () => request<AdminUser[]>("/api/admin/users"),
@@ -8,6 +8,11 @@ export const adminUsersApi = {
   updateCustomer: (id: number, body: { phone: string; nickname: string; password: string }) =>
     request<CustomerAccount>(`/api/admin/customers/${id}`, {
       method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  sendNotification: (body: SendNotificationInput) =>
+    request<SendNotificationResult>("/api/admin/notifications", {
+      method: "POST",
       body: JSON.stringify(body),
     }),
 };

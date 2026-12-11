@@ -497,12 +497,31 @@ input:focus {
 }
 
 .icon-circle {
+  position: relative;
   width: var(--toolbar);
   height: var(--toolbar);
   display: grid;
   place-items: center;
   color: var(--ink);
   border-radius: 50%;
+}
+
+.notification-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 1.5px solid var(--canvas);
+  border-radius: 999px;
+  background: #d94b45;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .icon-circle.lg {

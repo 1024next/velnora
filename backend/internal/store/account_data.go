@@ -381,6 +381,147 @@ func (s *Store) ListNotices(userID int64) ([]Notice, error) {
 	return out, rows.Err()
 }
 
+func (s *Store) SendNotice(notice Notice, allCustomers bool, customerIDs []int64) (int, error) {
+	notice.TitleZh = strings.TrimSpace(notice.TitleZh)
+	notice.TitleEn = strings.TrimSpace(notice.TitleEn)
+	notice.TitleVi = strings.TrimSpace(notice.TitleVi)
+	notice.BodyZh = strings.TrimSpace(notice.BodyZh)
+	notice.BodyEn = strings.TrimSpace(notice.BodyEn)
+	notice.BodyVi = strings.TrimSpace(notice.BodyVi)
+	notice.Link = strings.TrimSpace(notice.Link)
+	for _, value := range []struct {
+		text string
+		max  int
+	}{{notice.TitleZh, 160}, {notice.TitleEn, 160}, {notice.TitleVi, 160}, {notice.BodyZh, 255}, {notice.BodyEn, 255}, {notice.BodyVi, 255}} {
+		if value.text == "" || utf8Length(value.text) > value.max {
+			return 0, ErrInvalid
+		}
+	}
+	if len(notice.Link) > 128 || (notice.Link != "" && (!strings.HasPrefix(notice.Link, "/") || strings.HasPrefix(notice.Link, "//"))) {
+		return 0, ErrInvalid
+	}
+	if allCustomers == (len(customerIDs) > 0) || (!allCustomers && len(customerIDs) == 0) || len(customerIDs) > 500 {
+		return 0, ErrInvalid
+	}
+	notice.ID = newID("admin", true)
+	notice.Read = false
+
+	if s.db == nil {
+		wanted := make(map[int64]bool)
+		custMu.RLock()
+		if allCustomers {
+			for _, customer := range custUsers {
+				wanted[customer.id] = true
+			}
+		} else {
+			requested := make(map[int64]bool, len(customerIDs))
+			for _, id := range customerIDs {
+				if id <= 0 {
+					continue
+				}
+				requested[id] = true
+			}
+			for id := range requested {
+				for _, customer := range custUsers {
+					if customer.id == id {
+						wanted[id] = true
+						break
+					}
+				}
+			}
+			if len(wanted) != len(requested) {
+				custMu.RUnlock()
+				return 0, ErrNotFound
+			}
+		}
+		custMu.RUnlock()
+		if len(wanted) == 0 {
+			return 0, ErrNotFound
+		}
+		createdAt := formatCustomerTime(time.Now())
+		bookMu.Lock()
+		for id := range wanted {
+			book := ensureMemoryBook(id)
+			notice.CreatedAt = createdAt
+			book.notices = append([]Notice{notice}, book.notices...)
+		}
+		bookMu.Unlock()
+		return len(wanted), nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var rows *sql.Rows
+	if allCustomers {
+		rows, err = tx.QueryContext(ctx, `SELECT id FROM users ORDER BY id`)
+	} else {
+		unique := make([]int64, 0, len(customerIDs))
+		seen := make(map[int64]bool, len(customerIDs))
+		for _, id := range customerIDs {
+			if id > 0 && !seen[id] {
+				seen[id] = true
+				unique = append(unique, id)
+			}
+		}
+		if len(unique) == 0 {
+			return 0, ErrInvalid
+		}
+		args := make([]any, len(unique))
+		for i, id := range unique {
+			args[i] = id
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT id FROM users WHERE id IN (`+sqlPlaceholders(len(unique))+`) ORDER BY id`, args...)
+		customerIDs = unique
+	}
+	if err != nil {
+		return 0, err
+	}
+	ids := make([]int64, 0)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+	if len(ids) == 0 {
+		return 0, ErrNotFound
+	}
+	if !allCustomers && len(ids) != len(customerIDs) {
+		return 0, ErrNotFound
+	}
+	const batchSize = 500
+	for start := 0; start < len(ids); start += batchSize {
+		end := min(start+batchSize, len(ids))
+		values := make([]string, end-start)
+		args := make([]any, 0, (end-start)*9)
+		for i, id := range ids[start:end] {
+			values[i] = "(?, ?, ?, ?, ?, ?, ?, ?, ?)"
+			args = append(args, id, notice.ID, notice.TitleZh, notice.TitleEn, notice.TitleVi, notice.BodyZh, notice.BodyEn, notice.BodyVi, notice.Link)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO user_notices (user_id, notice_id, title_zh, title_en, title_vi, body_zh, body_en, body_vi, link) VALUES `+strings.Join(values, ","), args...); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return len(ids), nil
+}
+
 func (s *Store) MarkNoticeRead(userID int64, id string, all bool) error {
 	if userID <= 0 {
 		return ErrUnauthorized
@@ -469,6 +610,9 @@ func (s *Store) syncNotices(userID int64) error {
 		for _, item := range book.notices {
 			read[item.ID] = item.Read
 			created[item.ID] = item.CreatedAt
+			if strings.HasPrefix(item.ID, "admin-") {
+				wanted = append(wanted, item)
+			}
 		}
 		now := formatCustomerTime(time.Now())
 		for i := range wanted {

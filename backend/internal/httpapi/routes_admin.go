@@ -17,5 +17,6 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/customers", s.admin(s.adminCustomers))
 	mux.HandleFunc("PUT /api/admin/customers/{id}", s.admin(s.adminUpdateCustomer))
 	mux.HandleFunc("GET /api/admin/customers/{id}/activity", s.admin(s.adminCustomerActivity))
+	mux.HandleFunc("POST /api/admin/notifications", s.admin(s.adminSendNotification))
 	mux.HandleFunc("POST /api/admin/upload", s.admin(s.adminUpload))
 }

@@ -144,6 +144,22 @@ export interface CustomerAccount {
   lastLoginAt: string;
 }
 
+export interface SendNotificationInput {
+  titleZh: string;
+  titleEn: string;
+  titleVi: string;
+  bodyZh: string;
+  bodyEn: string;
+  bodyVi: string;
+  link: string;
+  allCustomers: boolean;
+  customerIds: number[];
+}
+
+export interface SendNotificationResult {
+  recipients: number;
+}
+
 export interface AuthResponse {
   token: string;
   user: AdminUser;

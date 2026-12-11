@@ -194,6 +194,7 @@
   }
 
   .pc-nav-icon {
+    position: relative;
     width: 34px;
     height: 34px;
     border-radius: 50%;
@@ -326,6 +327,21 @@
 
   .pdp-dock {
     display: none;
+  }
+}
+
+@media (max-width: 899px) {
+  /* The product overlay is its own scroll container. A fixed child becomes
+     anchored to its transformed overlay, so keep the controls sticky there. */
+  .product-overlay .pdp-topbar {
+    position: sticky;
+    top: 0;
+    left: auto;
+    transform: none;
+    width: auto;
+    margin: calc(-1 * (12px + env(safe-area-inset-top))) calc(-1 * var(--space-page-list)) -42px;
+    padding-left: calc(var(--space-page-list) + 14px);
+    padding-right: calc(var(--space-page-list) + 14px);
   }
 }
 

@@ -23,6 +23,8 @@ export type {
   Shop,
   SupportMessage,
   SupportThread,
+  SendNotificationInput,
+  SendNotificationResult,
 } from "./types";
 
 // Stable facade used by the views; each endpoint is implemented in its domain module.
@@ -35,6 +37,7 @@ export const api = {
   customers: adminUsersApi.customers,
   updateCustomer: adminUsersApi.updateCustomer,
   customerActivity: adminUsersApi.activity,
+  sendNotification: adminUsersApi.sendNotification,
   catalog: adminCatalogApi.get,
   updateShop: adminCatalogApi.updateShop,
   products: adminProductsApi.list,

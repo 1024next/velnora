@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import en from "element-plus/es/locale/lang/en";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
 import vi from "element-plus/es/locale/lang/vi";
-import { ChatDotSquare, DataAnalysis, Goods, Headset, List, Setting, SwitchButton, User, UserFilled } from "@element-plus/icons-vue";
+import { Bell, ChatDotSquare, DataAnalysis, Goods, Headset, List, Setting, SwitchButton, User, UserFilled } from "@element-plus/icons-vue";
 import { api, getToken, setToken, type AdminUser } from "./api";
 import { locale, t, toggleLocale } from "./i18n";
 import Login from "./views/Login.vue";
@@ -22,6 +22,7 @@ const activeMenu = computed(() => {
   if (route.path.startsWith("/reviews")) return "/reviews";
   if (route.path.startsWith("/support")) return "/support";
   if (route.path.startsWith("/customers")) return "/customers";
+  if (route.path.startsWith("/notifications")) return "/notifications";
   if (route.path.startsWith("/settings")) return "/settings";
   if (route.path.startsWith("/admins")) return "/admins";
   return "/dashboard";
@@ -32,6 +33,7 @@ const pageTitle = computed(() => {
   if (route.path.startsWith("/reviews")) return t("nav.reviews");
   if (route.path.startsWith("/support")) return t("nav.support");
   if (route.path.startsWith("/customers")) return t("nav.customers");
+  if (route.path.startsWith("/notifications")) return t("nav.notifications");
   if (route.path.startsWith("/settings")) return t("nav.settings");
   if (route.path.startsWith("/admins")) return t("nav.admins");
   return t("nav.dashboard");
@@ -113,6 +115,10 @@ async function logout() {
         <el-menu-item index="/customers">
           <el-icon><UserFilled /></el-icon>
           <span>{{ t("nav.customers") }}</span>
+        </el-menu-item>
+        <el-menu-item index="/notifications">
+          <el-icon><Bell /></el-icon>
+          <span>{{ t("nav.notifications") }}</span>
         </el-menu-item>
         <el-menu-item index="/settings">
           <el-icon><Setting /></el-icon>

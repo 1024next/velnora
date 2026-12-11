@@ -23,6 +23,7 @@ export function HomePage() {
   const { locale, setLocale, t, L, formatPrice, catLabel, productText } = useI18n();
   const catalog = useShopStore((state) => state.catalog);
   const featuredProducts = useShopStore((state) => state.featuredProducts);
+  const unreadNoticeCount = useShopStore((state) => state.token ? state.notices.filter((notice) => !notice.read).length : 0);
   const catalogLoading = useShopStore((state) => state.catalogLoading);
   const catalogLoadingMore = useShopStore((state) => state.catalogLoadingMore);
   const loadMoreProducts = useShopStore((state) => state.loadMoreProducts);
@@ -187,7 +188,7 @@ export function HomePage() {
         </Pill>
         <div className="toolbar-actions">
           <LangToggle />
-          <IconButton name="bell" label={t("home.notifications")} onClick={() => navigate("/notifications")} />
+          <IconButton name="bell" label={t("home.notifications")} badge={unreadNoticeCount} onClick={() => navigate("/notifications")} />
         </div>
       </header>
 

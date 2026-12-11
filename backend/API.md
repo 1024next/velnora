@@ -35,6 +35,8 @@ The storefront and administrator UIs maintain their own local API types. Endpoin
 | `POST` | `/api/auth/login` | Public | Customer token and user |
 | `POST` | `/api/auth/logout` | Customer token | `{ "ok": true }` |
 | `GET` | `/api/auth/me` | Customer token | Current customer |
+| `GET` | `/api/notifications` | Customer token | Current customer's inbox, including order and administrator messages |
+| `POST` | `/api/notifications/read` | Customer token | Marks one notice or all notices read; body `{ "id": "...", "all": false }` |
 | `POST` | `/api/orders` | Customer token | Created order (`items`, `contact`) |
 | `GET` | `/api/orders` | Customer token | Current customer's orders |
 | `GET` | `/api/orders/{id}` | Owner only | One customer-owned order |
@@ -70,6 +72,7 @@ All `/api/admin/*` data and mutation routes require an administrator token. Logi
 | `POST` | `/api/admin/register` | Administrator token and user |
 | `POST` | `/api/admin/logout` | `{ "ok": true }` |
 | `GET` | `/api/admin/me` | Current administrator |
+| `POST` | `/api/admin/notifications` | Sends a trilingual in-app notice to all customers or selected customer IDs; returns `{ "recipients": number }` |
 | `GET` | `/api/admin/catalog` | Full catalog and shop settings |
 | `GET` | `/api/admin/products` | Product list |
 | `POST` | `/api/admin/products` | Created product |

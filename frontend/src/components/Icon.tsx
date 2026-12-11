@@ -74,6 +74,7 @@ const icons: Record<string, LucideIcon> = {
   headset: Headset,
   send: Send,
   star: Star,
+  close: X,
 };
 
 export function Icon({

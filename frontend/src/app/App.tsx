@@ -28,10 +28,14 @@ export function App() {
     };
     sync();
     const timer = window.setInterval(sync, 60000);
+    const noticeTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshNotices();
+    }, 30000);
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
       window.clearInterval(timer);
+      window.clearInterval(noticeTimer);
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", sync);
     };

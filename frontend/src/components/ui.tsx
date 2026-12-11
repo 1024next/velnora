@@ -20,6 +20,7 @@ function PcNav() {
   const { pathname } = useLocation();
   const { t } = useI18n();
   const cartCount = useShopStore((state) => state.cart.reduce((sum, line) => sum + line.qty, 0));
+  const unreadCount = useShopStore((state) => state.token ? state.notices.filter((notice) => !notice.read).length : 0);
   const activeTab: TabKey | "" =
     pathname === "/"
       ? "home"
@@ -80,6 +81,7 @@ function PcNav() {
             onClick={() => navigate("/notifications")}
           >
             <Icon name="bell" size={17} />
+            {unreadCount > 0 ? <span className="notification-badge">{unreadCount > 99 ? "99+" : unreadCount}</span> : null}
           </button>
         </div>
       </div>
@@ -143,12 +145,14 @@ export function IconButton({
   onClick,
   large = false,
   active = false,
+  badge = 0,
 }: {
   name: string;
   label: string;
   onClick: () => void;
   large?: boolean;
   active?: boolean;
+  badge?: number;
 }) {
   return (
     <button
@@ -159,6 +163,7 @@ export function IconButton({
       onClick={onClick}
     >
       <Icon name={name} size={large ? 24 : 20} />
+      {badge > 0 ? <span className="notification-badge">{badge > 99 ? "99+" : badge}</span> : null}
     </button>
   );
 }

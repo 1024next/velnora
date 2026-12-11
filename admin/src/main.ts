@@ -58,6 +58,7 @@ const router = createRouter({
     { path: "/reviews", component: () => import("./views/Reviews.vue"), meta: { title: "评价管理" } },
     { path: "/support", component: () => import("./views/Support.vue"), meta: { title: "客服消息" } },
     { path: "/customers", component: () => import("./views/Customers.vue"), meta: { title: "客户列表" } },
+    { path: "/notifications", component: () => import("./views/Notifications.vue"), meta: { title: "通知发送" } },
     { path: "/settings", component: () => import("./views/Settings.vue"), meta: { title: "店铺设置" } },
     { path: "/admins", component: () => import("./views/Admins.vue"), meta: { title: "管理员账号" } },
   ],
