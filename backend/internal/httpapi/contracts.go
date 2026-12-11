@@ -2,6 +2,8 @@ package httpapi
 
 import "velnora/backend/internal/store"
 
+const apiSuccessCode = 1
+
 type CustomerLoginRequest struct {
 	Phone    string `json:"phone"`
 	Password string `json:"password"`
@@ -70,13 +72,8 @@ type ReviewEligibilityResponse struct {
 	Reason    string `json:"reason"`
 }
 
-type CatalogResponse struct {
-	Products []store.Product `json:"products"`
-}
-
-type ErrorResponse struct {
-	Status  int    `json:"status"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Error   string `json:"error"`
+type APIResponse struct {
+	Code int    `json:"code"`
+	Data any    `json:"data"`
+	Msg  string `json:"msg"`
 }

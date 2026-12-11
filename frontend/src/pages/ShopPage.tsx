@@ -3,7 +3,8 @@ import { useNavigate, useNavigationType, useParams } from "react-router-dom";
 import { preloadRoute } from "../app/router";
 import { Icon } from "../components/Icon";
 import { SmartImage } from "../components/SmartImage";
-import { BackToTop, LoadingMark, Screen, Sheet, TabBar } from "../components/ui";
+import { ProductLoadingSkeleton } from "../components/product/ProductLoadingSkeleton";
+import { BackToTop, Screen, Sheet, TabBar } from "../components/ui";
 import { catalogApi } from "../api";
 import { rememberProducts } from "../lib/productCache";
 import { soldCount } from "../lib/format";
@@ -26,7 +27,7 @@ export function ShopPage() {
   const navigate = useNavigate();
   const navigationType = useNavigationType();
   const { category } = useParams();
-  const { locale, t, L, formatPrice, count, catLabel, productText } = useI18n();
+  const { locale, t, L, formatPrice, catLabel, productText } = useI18n();
   const shop = useShopStore((state) => state.catalog.shop);
   const products = useShopStore((state) => state.catalog.products);
   const cachedView = shopViewCache.get(category || "all");
@@ -40,10 +41,11 @@ export function ShopPage() {
     return products;
   });
   const [total, setTotal] = useState(() => restoreCachedView ? cachedView?.total ?? 0 : products.length);
-  const [categoryLoading, setCategoryLoading] = useState(() => !restoreCachedView && isShopCategory(category));
+  const [categoryLoading, setCategoryLoading] = useState(() => !restoreCachedView);
   const [page, setPage] = useState(() => restoreCachedView ? cachedView?.page ?? 1 : 1);
   const [hasMore, setHasMore] = useState(() => restoreCachedView ? cachedView?.hasMore ?? false : false);
   const [loadingPage, setLoadingPage] = useState(false);
+  const [loadMoreArmed, setLoadMoreArmed] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [draftSort, setDraftSort] = useState(sort);
   const selectedSorts = selectedShopSorts(sort);
@@ -52,6 +54,7 @@ export function ShopPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [headerStuck, setHeaderStuck] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const loadingMoreRef = useRef(false);
   const needle = query.trim();
 
   const activeCategory: "all" | Category =
@@ -178,10 +181,12 @@ export function ShopPage() {
 
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !hasMore || loadingPage) return;
+    if (!el || !hasMore || loadingPage || !loadMoreArmed) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries[0]?.isIntersecting) return;
+        if (!entries[0]?.isIntersecting || loadingMoreRef.current) return;
+        loadingMoreRef.current = true;
+        setLoadMoreArmed(false);
         setLoadingPage(true);
         const nextPage = page + 1;
         catalogApi.products({
@@ -201,13 +206,16 @@ export function ShopPage() {
             setHasMore(Boolean(data.hasMore));
           })
           .catch(() => {})
-          .finally(() => setLoadingPage(false));
+          .finally(() => {
+            loadingMoreRef.current = false;
+            setLoadingPage(false);
+          });
       },
       { rootMargin: "240px" },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [activeCategory, hasMore, loadingPage, locale, needle, page, sort]);
+  }, [activeCategory, hasMore, loadMoreArmed, loadingPage, locale, needle, page, sort]);
 
   useEffect(() => {
     if (sessionStorage.getItem("velnora-focus-search") !== "1") return;
@@ -220,6 +228,21 @@ export function ShopPage() {
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const armNextPage = () => setLoadMoreArmed(true);
+    const armForScrollKey = (event: KeyboardEvent) => {
+      if (["ArrowDown", "PageDown", " ", "End"].includes(event.key)) armNextPage();
+    };
+    window.addEventListener("wheel", armNextPage, { passive: true });
+    window.addEventListener("touchmove", armNextPage, { passive: true });
+    window.addEventListener("keydown", armForScrollKey);
+    return () => {
+      window.removeEventListener("wheel", armNextPage);
+      window.removeEventListener("touchmove", armNextPage);
+      window.removeEventListener("keydown", armForScrollKey);
+    };
   }, []);
 
   useEffect(() => {
@@ -293,10 +316,11 @@ export function ShopPage() {
       </Sheet> : null}
 
       {categoryLoading ? (
-        <div className="shop-category-loading" role="status">
-          <LoadingMark />
-          <span>{L("加载中…", "Loading…", "Đang tải…")}</span>
-        </div>
+        <ProductLoadingSkeleton
+          layout={view}
+          count={view === "grid" ? 6 : 4}
+          label={L("商品加载中", "Loading products", "Đang tải sản phẩm")}
+        />
       ) : null}
 
       {!categoryLoading && !loadingPage && total === 0 ? <p className="note empty-copy">{t("shop.empty")}</p> : null}
@@ -384,22 +408,8 @@ export function ShopPage() {
         </div>
       ) : null}
 
-      {!categoryLoading && total > 0 ? (
-        <div ref={sentinelRef} style={{ padding: "14px 0 4px", textAlign: "center" }}>
-          <p className="note" style={{ margin: 0 }}>
-            {hasMore
-              ? L(
-                  `下滑加载更多 · 已显示 ${shown.length} / ${count(total, "item")}`,
-                  `Scroll for more · ${shown.length} / ${count(total, "item")}`,
-                  `Kéo để xem thêm · ${shown.length} / ${count(total, "item")}`,
-                )
-              : L(
-                  `已显示全部 ${count(total, "item")}`,
-                  `Showing all ${count(total, "item")}`,
-                  `Đã hiển thị tất cả ${count(total, "item")}`,
-                )}
-          </p>
-        </div>
+      {!categoryLoading && total > 0 && hasMore ? (
+        <div ref={sentinelRef} className="product-load-sentinel" aria-hidden="true" />
       ) : null}
       <BackToTop />
     </Screen>

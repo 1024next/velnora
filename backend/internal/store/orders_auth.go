@@ -102,6 +102,9 @@ func (s *Store) ensureProductColumns(ctx context.Context) error {
 		{"seo_title_en", `ALTER TABLE products ADD COLUMN seo_title_en VARCHAR(160) NOT NULL DEFAULT ''`},
 		{"seo_description_en", `ALTER TABLE products ADD COLUMN seo_description_en VARCHAR(320) NOT NULL DEFAULT ''`},
 		{"seo_keywords_en", `ALTER TABLE products ADD COLUMN seo_keywords_en VARCHAR(255) NOT NULL DEFAULT ''`},
+		{"seo_title_vi", `ALTER TABLE products ADD COLUMN seo_title_vi VARCHAR(160) NOT NULL DEFAULT ''`},
+		{"seo_description_vi", `ALTER TABLE products ADD COLUMN seo_description_vi VARCHAR(320) NOT NULL DEFAULT ''`},
+		{"seo_keywords_vi", `ALTER TABLE products ADD COLUMN seo_keywords_vi VARCHAR(255) NOT NULL DEFAULT ''`},
 	}
 	for _, col := range productCols {
 		var count int

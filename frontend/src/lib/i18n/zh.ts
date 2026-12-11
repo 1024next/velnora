@@ -27,8 +27,6 @@ export const zh = {
   "home.searchPlaceholder": "搜索香品与艾草、茶叶与饮品、茶器与香具、家居布艺",
   "home.allCount": "全部 {n} 件",
   "home.goBrowse": "去选购",
-  "home.loadMore": "下滑加载更多 · 已显示 {shown} / {total} 件",
-  "home.loadedAll": "已展示全部 {total} 件商品",
   "home.inStockShip": "全球直发 · 品质保障",
   "home.notifications": "通知",
   "home.noNotifications": "暂无新通知",

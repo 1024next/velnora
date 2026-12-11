@@ -8,7 +8,7 @@ import { L, statusText } from "../i18n";
 const router = useRouter();
 const products = ref<Product[]>([]);
 const orders = ref<Order[]>([]);
-const loading = ref(false);
+const loading = ref(true);
 
 const revenue = computed(() => orders.value.reduce((sum, o) => sum + o.total, 0));
 const pendingOrders = computed(() => orders.value.filter((o) => o.status === "pending").length);
@@ -32,7 +32,7 @@ onMounted(load);
 </script>
 
 <template>
-  <div v-loading="loading">
+  <div>
     <div class="stat-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr))">
       <el-card shadow="never">
         <div class="stat-label">{{ L("累计成交额", "Total Revenue") }}</div>
@@ -60,22 +60,24 @@ onMounted(load);
             <el-button link type="primary" @click="router.push('/orders')">{{ L("查看全部", "View All") }}</el-button>
           </div>
         </template>
-        <el-table :data="recentOrders" size="small" :empty-text="L('暂无订单', 'No orders yet')">
+        <el-table v-loading="loading" :data="recentOrders" size="small" :empty-text="L('暂无订单', 'No orders yet')">
           <el-table-column prop="id" :label="L('订单号', 'Order ID')" width="120" />
           <el-table-column :label="L('收件人', 'Recipient')">
-            <template #default="{ row }">{{ row.contact.name }}</template>
+            <template #default="scope">{{ scope?.row?.contact?.name || "—" }}</template>
           </el-table-column>
           <el-table-column :label="L('金额', 'Total')" width="90">
-            <template #default="{ row }">¥{{ row.total }}</template>
+            <template #default="scope">¥{{ scope?.row?.total ?? 0 }}</template>
           </el-table-column>
           <el-table-column :label="L('状态', 'Status')" width="100">
-            <template #default="{ row }">
-              <el-tag
-                size="small"
-                :type="row.status === 'pending' ? 'warning' : row.status === 'shipped' ? 'primary' : 'success'"
-              >
-                {{ statusText(row.status) }}
-              </el-tag>
+            <template #default="scope">
+              <template v-if="scope?.row">
+                <el-tag
+                  size="small"
+                  :type="scope.row.status === 'pending' ? 'warning' : scope.row.status === 'shipped' ? 'primary' : 'success'"
+                >
+                  {{ statusText(scope.row.status) }}
+                </el-tag>
+              </template>
             </template>
           </el-table-column>
         </el-table>
@@ -88,16 +90,23 @@ onMounted(load);
             <el-button link type="primary" @click="router.push('/products')">{{ L("去补货", "Restock") }}</el-button>
           </div>
         </template>
-        <el-table :data="lowStock" size="small" :empty-text="L('库存充足', 'Stock is healthy')">
+        <el-table v-loading="loading" :data="lowStock" size="small" :empty-text="L('库存充足', 'Stock is healthy')">
           <el-table-column prop="name" :label="L('商品', 'Product')" />
           <el-table-column :label="L('剩余', 'Left')" width="100">
-            <template #default="{ row }">
-              <el-tag type="danger" size="small" effect="plain">{{ row.stock }} {{ row.unit }}</el-tag>
+            <template #default="scope">
+              <el-tag v-if="scope?.row" type="danger" size="small" effect="plain">
+                {{ scope.row.stock }} {{ scope.row.unit }}
+              </el-tag>
             </template>
           </el-table-column>
           <el-table-column :label="L('操作', 'Action')" width="80">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="router.push(`/products/${row.id}`)">{{ L("编辑", "Edit") }}</el-button>
+            <template #default="scope">
+              <el-button
+                v-if="scope?.row"
+                link
+                type="primary"
+                @click="router.push(`/products/${scope.row.id}`)"
+              >{{ L("编辑", "Edit") }}</el-button>
             </template>
           </el-table-column>
         </el-table>

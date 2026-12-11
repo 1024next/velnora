@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
-import { ElButton, ElCard, ElMessage } from "element-plus";
-import { ArrowLeft, Upload } from "@element-plus/icons-vue";
+import { ElButton, ElCard, ElMessage, ElRadioButton, ElRadioGroup } from "element-plus";
+import { Upload } from "@element-plus/icons-vue";
 import { api, categories, type Category, type Product } from "../api";
 import { catText, L, t } from "../i18n";
 import type { SeoPreviewLanguage } from "../domain/products";
+import LocalizedField from "../components/LocalizedField.vue";
 
 const props = defineProps<{ productId: string; featuredCount: number }>();
 const emit = defineEmits<{ cancel: []; saved: [] }>();
@@ -44,6 +45,9 @@ const draft = reactive({
   seoTitleEn: "",
   seoDescriptionEn: "",
   seoKeywordsEn: "",
+  seoTitleVi: "",
+  seoDescriptionVi: "",
+  seoKeywordsVi: "",
 });
 const newImageUrl = ref("");
 const seoPreviewLang = ref<SeoPreviewLanguage>("zh");
@@ -82,6 +86,9 @@ function fill(product?: Product) {
   draft.seoTitleEn = product?.seoTitleEn ?? "";
   draft.seoDescriptionEn = product?.seoDescriptionEn ?? "";
   draft.seoKeywordsEn = product?.seoKeywordsEn ?? "";
+  draft.seoTitleVi = product?.seoTitleVi ?? "";
+  draft.seoDescriptionVi = product?.seoDescriptionVi ?? "";
+  draft.seoKeywordsVi = product?.seoKeywordsVi ?? "";
 }
 
 const catEnMap: Record<Category, string> = {
@@ -91,7 +98,18 @@ const catEnMap: Record<Category, string> = {
   textile: "Home Textiles",
 };
 
+const catViMap: Record<Category, string> = {
+  scent: "Hương và ngải cứu",
+  tea: "Trà và đồ uống",
+  tableware: "Đồ trà và đồ hương",
+  textile: "Vải vóc và đồ gia dụng",
+};
+
 const previewTitle = computed(() => {
+  if (seoPreviewLang.value === "vi") {
+    const base = draft.seoTitleVi.trim() || [draft.nameVi.trim() || draft.name.trim(), draft.seriesVi.trim() || catViMap[draft.category]].filter(Boolean).join(" · ");
+    return base ? `${base} — Velnora` : "Sản phẩm Velnora";
+  }
   if (seoPreviewLang.value === "en") {
     const base = draft.seoTitleEn.trim() || [draft.nameEn.trim() || draft.name.trim(), draft.seriesEn.trim() || catEnMap[draft.category]].filter(Boolean).join(" · ");
     return base ? `${base} — Velnora` : "Velnora Product";
@@ -102,6 +120,13 @@ const previewTitle = computed(() => {
 });
 
 const previewDesc = computed(() => {
+  if (seoPreviewLang.value === "vi") {
+    return (
+      draft.seoDescriptionVi.trim() ||
+      [draft.summaryVi.trim(), draft.noteVi.trim(), draft.spec.trim()].filter(Boolean).join(" · ") ||
+      "Hương thơm và đồ thủ công được Velnora tuyển chọn."
+    );
+  }
   if (seoPreviewLang.value === "en") {
     return (
       draft.seoDescriptionEn.trim() ||
@@ -149,6 +174,15 @@ function autoGenerateSeo() {
       .join(". ")
       .slice(0, 155);
     draft.seoKeywordsEn = [enName, catEn, draft.seriesEn.trim(), "Velnora", "handcrafted"].filter(Boolean).join(", ");
+  }
+  const viName = draft.nameVi.trim();
+  if (viName) {
+    draft.seoTitleVi = [viName, draft.seriesVi.trim() || catViMap[draft.category], "Velnora"].filter(Boolean).join(" - ");
+    draft.seoDescriptionVi = [viName, draft.summaryVi.trim(), draft.noteVi.trim(), "Giao hàng quốc tế tại Velnora."]
+      .filter(Boolean)
+      .join(". ")
+      .slice(0, 320);
+    draft.seoKeywordsVi = [viName, catViMap[draft.category], draft.seriesVi.trim(), "Velnora", "thủ công"].filter(Boolean).join(", ");
   }
   ElMessage.success(L("已根据商品信息生成 SEO 内容", "SEO metadata generated from product info"));
 }
@@ -218,8 +252,9 @@ async function load() {
 watch(() => props.productId, load, { immediate: true });
 
 async function save() {
-  if (!draft.name.trim()) {
-    ElMessage.warning(L("请填写商品名称", "Please enter a product name"));
+  const missingNameLanguage = !draft.name.trim() || !draft.nameEn.trim() || !draft.nameVi.trim();
+  if (missingNameLanguage) {
+    ElMessage.warning(L("请填写中文、英文和越南语商品名称", "Enter the product name in Chinese, English, and Vietnamese"));
     return;
   }
   if (isNew.value && draft.id.trim() && !/^\d{1,12}$/.test(draft.id.trim())) {
@@ -260,6 +295,9 @@ async function save() {
     seoTitleEn: draft.seoTitleEn.trim(),
     seoDescriptionEn: draft.seoDescriptionEn.trim(),
     seoKeywordsEn: draft.seoKeywordsEn.trim(),
+    seoTitleVi: draft.seoTitleVi.trim(),
+    seoDescriptionVi: draft.seoDescriptionVi.trim(),
+    seoKeywordsVi: draft.seoKeywordsVi.trim(),
   };
 
   saving.value = true;
@@ -279,19 +317,27 @@ async function save() {
   <el-card class="product-edit-card" shadow="never" v-loading="loading">
     <template #header>
       <div style="display: flex; align-items: center; justify-content: space-between">
-        <div style="display: flex; align-items: center; gap: 10px">
-          <el-button :icon="ArrowLeft" text @click="emit('cancel')">{{ t("product.back") }}</el-button>
-          <strong>{{ isNew ? t("product.new") : `${t("product.edit")}：${draft.name}` }}</strong>
+        <strong class="product-edit-title">{{ isNew ? t("product.new") : `${t("product.edit")}：${draft.name}` }}</strong>
+        <div class="product-edit-actions">
+          <el-button :disabled="saving" @click="emit('cancel')">{{ L("取消", "Cancel") }}</el-button>
+          <el-button type="primary" :loading="saving" @click="save">{{ t("product.save") }}</el-button>
         </div>
-        <el-button type="primary" :loading="saving" @click="save">{{ t("product.save") }}</el-button>
       </div>
     </template>
 
     <el-form label-position="top" @submit.prevent="save">
       <div class="form-grid">
-        <el-form-item label="商品名称" required>
-          <el-input v-model="draft.name" placeholder="例如：暮山线香" />
-        </el-form-item>
+        <LocalizedField
+          label="商品名称"
+          required
+          :zh="draft.name"
+          :en="draft.nameEn"
+          :vi="draft.nameVi"
+          :placeholder="{ zh: '例如：暮山线香', en: 'e.g. Dusk Incense', vi: 'Ví dụ: Nhang hoàng hôn' }"
+          @update:zh="draft.name = $event"
+          @update:en="draft.nameEn = $event"
+          @update:vi="draft.nameVi = $event"
+        />
         <el-form-item label="分类" required>
           <el-select v-model="draft.category" style="width: 100%">
             <el-option v-for="item in categories" :key="item.id" :label="catText(item.id)" :value="item.id" />
@@ -306,15 +352,38 @@ async function save() {
         <el-form-item label="单位">
           <el-input v-model="draft.unit" placeholder="盒 / 瓶 / 只 / 条" />
         </el-form-item>
-        <el-form-item label="系列">
-          <el-input v-model="draft.series" placeholder="例如：暮色系列" />
-        </el-form-item>
-        <el-form-item label="一句话描述">
-          <el-input v-model="draft.summary" placeholder="例如：六个黄昏" />
-        </el-form-item>
-        <el-form-item label="补充备注">
-          <el-input v-model="draft.note" placeholder="例如：雪松与暖琥珀" />
-        </el-form-item>
+        <LocalizedField
+          label="系列"
+          :zh="draft.series"
+          :en="draft.seriesEn"
+          :vi="draft.seriesVi"
+          :placeholder="{ zh: '例如：暮色系列', en: 'e.g. Dusk Collection', vi: 'Ví dụ: Bộ sưu tập hoàng hôn' }"
+          @update:zh="draft.series = $event"
+          @update:en="draft.seriesEn = $event"
+          @update:vi="draft.seriesVi = $event"
+        />
+        <LocalizedField
+          label="一句话描述"
+          multiline
+          :zh="draft.summary"
+          :en="draft.summaryEn"
+          :vi="draft.summaryVi"
+          :placeholder="{ zh: '例如：六个黄昏', en: 'A short product description', vi: 'Mô tả ngắn về sản phẩm' }"
+          @update:zh="draft.summary = $event"
+          @update:en="draft.summaryEn = $event"
+          @update:vi="draft.summaryVi = $event"
+        />
+        <LocalizedField
+          label="补充备注"
+          multiline
+          :zh="draft.note"
+          :en="draft.noteEn"
+          :vi="draft.noteVi"
+          :placeholder="{ zh: '例如：雪松与暖琥珀', en: 'Studio notes or material details', vi: 'Ghi chú về chất liệu hoặc sản phẩm' }"
+          @update:zh="draft.note = $event"
+          @update:en="draft.noteEn = $event"
+          @update:vi="draft.noteVi = $event"
+        />
         <el-form-item label="规格">
           <el-input v-model="draft.spec" placeholder="例如：40 支 / 盒" />
         </el-form-item>
@@ -332,38 +401,6 @@ async function save() {
         </el-form-item>
         <el-form-item v-if="isNew" label="自定义编号（留空自动生成）">
           <el-input v-model="draft.id" placeholder="纯数字，留空自动递增生成" />
-        </el-form-item>
-      </div>
-
-      <el-divider content-position="left">{{ t("product.i18nSection") }}</el-divider>
-      <div class="form-grid">
-        <el-form-item :label="t('product.nameEn')">
-          <el-input v-model="draft.nameEn" placeholder="e.g. Dusk Incense" />
-        </el-form-item>
-        <el-form-item :label="t('product.seriesEn')">
-          <el-input v-model="draft.seriesEn" placeholder="e.g. Dusk Collection" />
-        </el-form-item>
-        <el-form-item :label="t('product.summaryEn')">
-          <el-input v-model="draft.summaryEn" placeholder="Short English summary" />
-        </el-form-item>
-        <el-form-item :label="t('product.noteEn')">
-          <el-input v-model="draft.noteEn" placeholder="English studio note" />
-        </el-form-item>
-      </div>
-
-      <el-divider content-position="left">{{ t("product.viSection") }}</el-divider>
-      <div class="form-grid">
-        <el-form-item :label="t('product.nameVi')">
-          <el-input v-model="draft.nameVi" placeholder="Ví dụ: Nhang hoàng hôn" />
-        </el-form-item>
-        <el-form-item :label="t('product.seriesVi')">
-          <el-input v-model="draft.seriesVi" placeholder="Ví dụ: Bộ sưu tập Studio" />
-        </el-form-item>
-        <el-form-item :label="t('product.summaryVi')">
-          <el-input v-model="draft.summaryVi" placeholder="Mô tả ngắn tiếng Việt" />
-        </el-form-item>
-        <el-form-item :label="t('product.noteVi')">
-          <el-input v-model="draft.noteVi" placeholder="Ghi chú tiếng Việt" />
         </el-form-item>
       </div>
 
@@ -430,6 +467,7 @@ async function save() {
           <el-radio-group v-model="seoPreviewLang" size="small">
             <el-radio-button value="zh">中文</el-radio-button>
             <el-radio-button value="en">English</el-radio-button>
+            <el-radio-button value="vi">Tiếng Việt</el-radio-button>
           </el-radio-group>
         </div>
         <div style="font-size: 12px; color: #202124; margin-bottom: 2px">{{ previewUrl }}</div>
@@ -441,43 +479,44 @@ async function save() {
         </div>
       </div>
 
-      <div class="form-grid">
-        <el-form-item :label="`${t('product.seoTitle')} (${draft.seoTitle.length}/60)`">
-          <el-input v-model="draft.seoTitle" maxlength="160" show-word-limit :placeholder="L('留空则自动使用商品名称 + 分类', 'Auto-generated if left blank')" />
-        </el-form-item>
-        <el-form-item :label="t('product.seoKeywords')">
-          <el-input v-model="draft.seoKeywords" maxlength="255" :placeholder="L('英文逗号分隔，如：暮山线香, 线香, 雪松, Velnora', 'Comma-separated keywords')" />
-        </el-form-item>
-      </div>
-      <el-form-item :label="`${t('product.seoDesc')} (${draft.seoDescription.length}/160)`">
-        <el-input
-          v-model="draft.seoDescription"
-          type="textarea"
-          :rows="2"
-          maxlength="320"
+      <div class="form-grid seo-fields-grid">
+        <LocalizedField
+          :label="t('product.seoTitle')"
+          :zh="draft.seoTitle"
+          :en="draft.seoTitleEn"
+          :vi="draft.seoTitleVi"
+          :max-length="160"
           show-word-limit
-          :placeholder="L('建议 80~160 字，突出卖点、香调、材质与规格，留空自动从商品简介生成', 'Recommended 80-160 chars; auto-generated if blank')"
+          :placeholder="{ zh: '留空则自动使用商品名称 + 分类', en: 'e.g. Dusk Incense - Handmade Cedar Incense | Velnora', vi: 'Ví dụ: Hương trầm thủ công — Velnora' }"
+          @update:zh="draft.seoTitle = $event"
+          @update:en="draft.seoTitleEn = $event"
+          @update:vi="draft.seoTitleVi = $event"
         />
-      </el-form-item>
-
-      <div class="form-grid">
-        <el-form-item :label="`${t('product.seoTitleEn')} (${draft.seoTitleEn.length}/60)`">
-          <el-input v-model="draft.seoTitleEn" maxlength="160" show-word-limit placeholder="e.g. Dusk Incense - Handmade Cedar Incense | Velnora" />
-        </el-form-item>
-        <el-form-item :label="t('product.seoKeywordsEn')">
-          <el-input v-model="draft.seoKeywordsEn" maxlength="255" placeholder="e.g. cedar incense, handmade incense, Velnora" />
-        </el-form-item>
-      </div>
-      <el-form-item :label="`${t('product.seoDescEn')} (${draft.seoDescriptionEn.length}/160)`">
-        <el-input
-          v-model="draft.seoDescriptionEn"
-          type="textarea"
-          :rows="2"
-          maxlength="320"
+        <LocalizedField
+          :label="t('product.seoKeywords')"
+          :zh="draft.seoKeywords"
+          :en="draft.seoKeywordsEn"
+          :vi="draft.seoKeywordsVi"
+          :max-length="255"
+          :placeholder="{ zh: '逗号分隔关键词', en: 'Comma-separated keywords', vi: 'Từ khóa, phân cách bằng dấu phẩy' }"
+          @update:zh="draft.seoKeywords = $event"
+          @update:en="draft.seoKeywordsEn = $event"
+          @update:vi="draft.seoKeywordsVi = $event"
+        />
+        <LocalizedField
+          :label="t('product.seoDesc')"
+          multiline
+          :zh="draft.seoDescription"
+          :en="draft.seoDescriptionEn"
+          :vi="draft.seoDescriptionVi"
+          :max-length="320"
           show-word-limit
-          placeholder="Concise English meta description for Google / social sharing"
+          :placeholder="{ zh: '建议 80~160 字，留空则根据商品信息自动生成', en: 'Concise meta description for Google and social sharing', vi: 'Mô tả ngắn cho Google và mạng xã hội' }"
+          @update:zh="draft.seoDescription = $event"
+          @update:en="draft.seoDescriptionEn = $event"
+          @update:vi="draft.seoDescriptionVi = $event"
         />
-      </el-form-item>
+      </div>
     </el-form>
   </el-card>
 </template>

@@ -4,12 +4,19 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    readonly code?: string,
+    readonly code?: number,
   ) {
     super(message);
     this.name = "ApiError";
   }
 }
+
+export const API_ERROR_CODES = {
+  NETWORK_ERROR: -9998,
+  TOKEN_MISSING: -1001,
+  TOKEN_INVALID: -1002,
+  INVALID_CREDENTIALS: -1003,
+} as const;
 
 export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -19,6 +26,8 @@ export interface RequestOptions {
   headers?: HeadersInit;
   signal?: AbortSignal;
 }
+
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
 
 function currentLocale(fallback: Locale = "zh"): Locale {
   try {
@@ -38,7 +47,24 @@ export function queryString(values: Record<string, string | number | undefined>)
   return params.toString();
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? "GET";
+  if (method !== "GET" || options.signal) return performApiRequest<T>(path, options);
+
+  const locale = currentLocale(options.locale);
+  const key = `${locale}:${options.token ?? ""}:${path}`;
+  const pending = inFlightGetRequests.get(key);
+  if (pending) return pending as Promise<T>;
+
+  const request = performApiRequest<T>(path, { ...options, locale });
+  inFlightGetRequests.set(key, request);
+  void request.finally(() => {
+    if (inFlightGetRequests.get(key) === request) inFlightGetRequests.delete(key);
+  }).catch(() => {});
+  return request;
+}
+
+async function performApiRequest<T>(path: string, options: RequestOptions): Promise<T> {
   const headers = new Headers(options.headers);
   const locale = currentLocale(options.locale);
   let body: BodyInit | undefined;
@@ -64,19 +90,22 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       : locale === "en"
         ? "Network connection failed. Please try again."
         : "网络连接失败，请稍后重试";
-    throw new ApiError(message, 0, "NETWORK_ERROR");
+    throw new ApiError(message, 0, API_ERROR_CODES.NETWORK_ERROR);
   }
 
   if (response.status === 204) return undefined as T;
 
   const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    const errorPayload = payload as { error?: string; message?: string; code?: string } | null;
+  const envelope = payload as { code?: number; data?: T; msg?: string; error?: string; message?: string } | null;
+  if (!response.ok || (envelope?.code !== undefined && envelope.code !== 1)) {
     throw new ApiError(
-      errorPayload?.message || errorPayload?.error || `请求失败（${response.status}）`,
+      envelope?.msg || envelope?.message || envelope?.error || `请求失败（${response.status}）`,
       response.status,
-      errorPayload?.code,
+      envelope?.code,
     );
+  }
+  if (envelope && typeof envelope === "object" && "data" in envelope && "code" in envelope && "msg" in envelope) {
+    return envelope.data as T;
   }
   return payload as T;
 }

@@ -95,9 +95,6 @@ func (s *Store) ensureCustomerSchema(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := s.resetCustomersOnce(ctx); err != nil {
-		return err
-	}
 	if err := s.ensureAccountDataSchema(ctx); err != nil {
 		return err
 	}
@@ -132,44 +129,6 @@ func (s *Store) ensureCustomerColumns(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
-}
-
-// resetCustomersOnce drops accounts created before device, IP, and login time existed.
-func (s *Store) resetCustomersOnce(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS app_flags (
-		name VARCHAR(64) PRIMARY KEY
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
-		return err
-	}
-
-	var count int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM app_flags WHERE name = 'customers_reset_v2'`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	if _, err := tx.ExecContext(ctx, `DELETE FROM user_sessions`); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM users`); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT IGNORE INTO app_flags (name) VALUES ('customers_reset_v2')`); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	s.clearCustomerSessions(ctx)
 	return nil
 }
 

@@ -115,6 +115,70 @@ body,
   border: 0 !important;
 }
 
+.product-edit-card > .el-card__header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 16px 8px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.product-edit-title {
+  min-width: 0;
+  overflow: hidden;
+  color: #111827;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-edit-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-left: 16px;
+}
+
+.localized-field-label {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.localized-field .el-form-item__label {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  padding: 0;
+  margin-bottom: 8px;
+  line-height: 1.35;
+}
+
+.localized-field .el-form-item__label::after {
+  display: none;
+}
+
+.localized-field-label > span {
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.localized-field-tabs {
+  display: inline-flex;
+  flex: none;
+  white-space: nowrap;
+}
+
+.localized-field-tabs .el-radio-button__inner {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
 .page-toolbar {
   display: flex;
   align-items: center;
@@ -189,4 +253,32 @@ body,
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 24px;
+}
+
+.seo-fields-grid {
+  align-items: start;
+  column-gap: 24px;
+}
+
+.seo-fields-grid > :last-child {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 720px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seo-fields-grid > :last-child {
+    grid-column: auto;
+  }
+
+  .localized-field-label {
+    min-height: 0;
+    flex-wrap: wrap;
+  }
+
+  .localized-field-tabs {
+    max-width: 100%;
+  }
 }

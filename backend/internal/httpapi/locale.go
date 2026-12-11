@@ -57,7 +57,23 @@ func localizeProduct(p store.Product, lang string) store.Product {
 			p.Note = p.NoteEn
 		}
 	}
-	if lang == "en" || lang == "vi" {
+	if lang == "vi" {
+		if p.SeoTitleVi != "" {
+			p.SeoTitle = p.SeoTitleVi
+		} else if p.SeoTitleEn != "" {
+			p.SeoTitle = p.SeoTitleEn
+		}
+		if p.SeoDescriptionVi != "" {
+			p.SeoDescription = p.SeoDescriptionVi
+		} else if p.SeoDescriptionEn != "" {
+			p.SeoDescription = p.SeoDescriptionEn
+		}
+		if p.SeoKeywordsVi != "" {
+			p.SeoKeywords = p.SeoKeywordsVi
+		} else if p.SeoKeywordsEn != "" {
+			p.SeoKeywords = p.SeoKeywordsEn
+		}
+	} else if lang == "en" {
 		if p.SeoTitleEn != "" {
 			p.SeoTitle = p.SeoTitleEn
 		}
@@ -75,5 +91,8 @@ func localizeProduct(p store.Product, lang string) store.Product {
 	p.SeoTitleEn = ""
 	p.SeoDescriptionEn = ""
 	p.SeoKeywordsEn = ""
+	p.SeoTitleVi = ""
+	p.SeoDescriptionVi = ""
+	p.SeoKeywordsVi = ""
 	return p
 }

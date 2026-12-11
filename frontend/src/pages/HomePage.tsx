@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { preloadRoute } from "../app/router";
 import { Icon } from "../components/Icon";
 import { SmartImage } from "../components/SmartImage";
+import { ProductLoadingSkeleton } from "../components/product/ProductLoadingSkeleton";
 import { BackToTop, IconButton, LangToggle, Pill, Row, Screen, Sheet, TabBar } from "../components/ui";
 import { soldCount } from "../lib/format";
 import { useI18n } from "../lib/i18n";
@@ -16,13 +17,17 @@ let savedHomeVisibleCount = 12;
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { locale, setLocale, t, L, formatPrice, count, catLabel, productText } = useI18n();
+  const { pathname } = useLocation();
+  const isHomeRoute = pathname === "/";
+  const { locale, setLocale, t, L, formatPrice, catLabel, productText } = useI18n();
   const catalog = useShopStore((state) => state.catalog);
+  const catalogLoading = useShopStore((state) => state.catalogLoading);
   const loadMoreProducts = useShopStore((state) => state.loadMoreProducts);
   const catalogHasMore = useShopStore((state) => state.catalogHasMore);
   const products = catalog.products;
   const [studioOpen, setStudioOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(savedHomeVisibleCount);
+  const [loadMoreArmed, setLoadMoreArmed] = useState(false);
   const [heroIndex, setHeroIndex] = useState(0);
   const heroTrackRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -112,11 +117,31 @@ export function HomePage() {
   const hasMore = visibleCount < mixedFeed.length || catalogHasMore;
 
   useEffect(() => {
+    if (!isHomeRoute) {
+      setLoadMoreArmed(false);
+      return;
+    }
+    const armNextPage = () => setLoadMoreArmed(true);
+    const armForScrollKey = (event: KeyboardEvent) => {
+      if (["ArrowDown", "PageDown", " ", "End"].includes(event.key)) armNextPage();
+    };
+    window.addEventListener("wheel", armNextPage, { passive: true });
+    window.addEventListener("touchmove", armNextPage, { passive: true });
+    window.addEventListener("keydown", armForScrollKey);
+    return () => {
+      window.removeEventListener("wheel", armNextPage);
+      window.removeEventListener("touchmove", armNextPage);
+      window.removeEventListener("keydown", armForScrollKey);
+    };
+  }, [isHomeRoute]);
+
+  useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !hasMore) return;
+    if (!isHomeRoute || !el || !hasMore || !loadMoreArmed) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
+          setLoadMoreArmed(false);
           if (visibleCount < mixedFeed.length) {
             setVisibleCount((prev) => {
               const next = Math.min(prev + 12, mixedFeed.length);
@@ -138,7 +163,7 @@ export function HomePage() {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [catalogHasMore, hasMore, loadMoreProducts, mixedFeed.length, visibleCount]);
+  }, [catalogHasMore, hasMore, isHomeRoute, loadMoreArmed, loadMoreProducts, mixedFeed.length, visibleCount]);
 
   function openSearch() {
     sessionStorage.setItem("velnora-focus-search", "1");
@@ -224,6 +249,15 @@ export function HomePage() {
               </div>
             ) : null}
           </div>
+        ) : catalogLoading && products.length === 0 ? (
+          <div className="glass home-featured-card home-featured-placeholder" aria-hidden="true">
+            <div className="product-loading-image" />
+            <div className="home-featured-info">
+              <span className="product-loading-line product-loading-copy" />
+              <span className="product-loading-line product-loading-title" />
+              <span className="product-loading-line product-loading-copy" />
+            </div>
+          </div>
         ) : null}
         <button type="button" className="glass search pressable" style={{ marginBottom: 0 }} onClick={openSearch}>
           <Icon name="search" size={16} />
@@ -260,70 +294,48 @@ export function HomePage() {
         </div>
 
         <div>
-          <div className="product-grid">
-            {arrivals.map((product, index) => (
-              <button
-                key={product.id}
-                type="button"
-                className="glass product-card"
-                onMouseEnter={() => preloadRoute("/product")}
-                onTouchStart={() => preloadRoute("/product")}
-                onClick={() => navigate(`/product/${product.id}`)}
-              >
-                <SmartImage
-                  className="product-card-img"
-                  src={product.image}
-                  alt={productText(product, "name")}
-                  loading={index === 0 ? "eager" : "lazy"}
-                  fetchPriority={index === 0 ? "high" : "auto"}
-                  sizes="(max-width: 700px) 50vw, 400px"
-                />
-                <div className="product-card-body">
-                  <h3 className="product-card-name">{productText(product, "name")}</h3>
-                  <p className="product-card-sub">
-                    {catLabel(product.category)} · {productText(product, "summary")}
-                  </p>
-                  <div className="product-card-foot">
-                    <span className="product-card-price">{formatPrice(product.price)}</span>
-                    <span className="product-card-stock">
-                      {L(`已售 ${soldCount(product.id)}`, `${soldCount(product.id)} sold`, `Đã bán ${soldCount(product.id)}`)}
-                    </span>
+          {catalogLoading && products.length === 0 ? (
+            <ProductLoadingSkeleton
+              count={4}
+              label={L("商品加载中", "Loading products", "Đang tải sản phẩm")}
+            />
+          ) : (
+            <div className="product-grid">
+              {arrivals.map((product, index) => (
+                <button
+                  key={product.id}
+                  type="button"
+                  className="glass product-card"
+                  onMouseEnter={() => preloadRoute("/product")}
+                  onTouchStart={() => preloadRoute("/product")}
+                  onClick={() => navigate(`/product/${product.id}`)}
+                >
+                  <SmartImage
+                    className="product-card-img"
+                    src={product.image}
+                    alt={productText(product, "name")}
+                    loading={index === 0 ? "eager" : "lazy"}
+                    fetchPriority={index === 0 ? "high" : "auto"}
+                    sizes="(max-width: 700px) 50vw, 400px"
+                  />
+                  <div className="product-card-body">
+                    <h3 className="product-card-name">{productText(product, "name")}</h3>
+                    <p className="product-card-sub">
+                      {catLabel(product.category)} · {productText(product, "summary")}
+                    </p>
+                    <div className="product-card-foot">
+                      <span className="product-card-price">{formatPrice(product.price)}</span>
+                      <span className="product-card-stock">
+                        {L(`已售 ${soldCount(product.id)}`, `${soldCount(product.id)} sold`, `Đã bán ${soldCount(product.id)}`)}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              </button>
-            ))}
-          </div>
-          <div ref={sentinelRef} style={{ padding: "14px 0 4px", textAlign: "center" }}>
-            <p className="note" style={{ margin: 0 }}>
-              {hasMore
-                ? L(
-                    `下滑加载更多 · 已显示 ${arrivals.length} / ${count(mixedFeed.length, "item")}`,
-                    `Scroll for more · ${arrivals.length} / ${count(mixedFeed.length, "item")}`,
-                    `Kéo để xem thêm · ${arrivals.length} / ${count(mixedFeed.length, "item")}`,
-                  )
-                : L(
-                    `已显示全部 ${count(mixedFeed.length, "item")}`,
-                    `Showing all ${count(mixedFeed.length, "item")}`,
-                    `Đã hiển thị tất cả ${count(mixedFeed.length, "item")}`,
-                  )}
-            </p>
-          </div>
+                </button>
+              ))}
+            </div>
+          )}
+          {hasMore ? <div ref={sentinelRef} className="product-load-sentinel" aria-hidden="true" /> : null}
         </div>
-
-        <button type="button" className="glass single pressable" onClick={() => setStudioOpen(true)}>
-          <span className="row-icon">
-            <Icon name="globe" size={22} />
-          </span>
-          <span className="row-text">
-            <span className="row-title">
-              {L("全球直发 · 多币种结算", "Global Shipping · Multi-Currency", "Giao hàng quốc tế · Đa tiền tệ")}
-            </span>
-            <span className="row-sub">
-              {L("支持中国、国际及越南地区配送", "Shipping across China, Global & Vietnam", "Hỗ trợ giao hàng Trung Quốc, Quốc tế & Việt Nam")}
-            </span>
-          </span>
-          <Icon name="chevron" size={13} className="chevron" />
-        </button>
       </div>
 
       {studioOpen ? (

@@ -3,15 +3,44 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import {
   ElAside,
   ElButton,
+  ElCard,
+  ElCol,
   ElConfigProvider,
   ElContainer,
+  ElDescriptions,
+  ElDescriptionsItem,
+  ElDialog,
+  ElDivider,
+  ElDrawer,
+  ElForm,
+  ElFormItem,
   ElHeader,
   ElIcon,
+  ElImage,
+  ElInput,
+  ElInputNumber,
+  ElLink,
+  ElLoading,
   ElMain,
   ElMenu,
   ElMenuItem,
+  ElOption,
+  ElPagination,
+  ElPopconfirm,
+  ElRadioButton,
+  ElRadioGroup,
+  ElRate,
+  ElRow,
+  ElSelect,
+  ElStatistic,
+  ElSwitch,
+  ElTabPane,
+  ElTable,
+  ElTableColumn,
+  ElTabs,
   ElTag,
   ElText,
+  ElUpload,
 } from "element-plus";
 import "element-plus/dist/index.css";
 import App from "./App.vue";
@@ -36,8 +65,13 @@ const router = createRouter({
 
 const app = createApp(App);
 const components = [
-  ElAside, ElButton, ElConfigProvider, ElContainer, ElHeader, ElIcon,
-  ElMain, ElMenu, ElMenuItem, ElTag, ElText,
+  ElAside, ElButton, ElCard, ElCol, ElConfigProvider, ElContainer,
+  ElDescriptions, ElDescriptionsItem, ElDialog, ElDivider, ElDrawer,
+  ElForm, ElFormItem, ElHeader, ElIcon, ElImage, ElInput, ElInputNumber,
+  ElLink, ElMain, ElMenu, ElMenuItem, ElOption, ElPagination, ElPopconfirm,
+  ElRadioButton, ElRadioGroup, ElRate, ElRow, ElSelect, ElStatistic,
+  ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag, ElText, ElUpload,
 ];
 for (const component of components) app.use(component);
+app.directive("loading", ElLoading.directive);
 app.use(router).mount("#app");

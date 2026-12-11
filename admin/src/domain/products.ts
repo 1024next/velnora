@@ -1,1 +1,1 @@
-export type SeoPreviewLanguage = "zh" | "en";
+export type SeoPreviewLanguage = "zh" | "en" | "vi";

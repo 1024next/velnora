@@ -4,7 +4,7 @@ import { ElButton, ElCard, ElMessage } from "element-plus";
 import { api } from "../api";
 import { L } from "../i18n";
 
-const loading = ref(false);
+const loading = ref(true);
 const saving = ref(false);
 const form = reactive({
   name: "",

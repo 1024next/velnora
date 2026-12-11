@@ -82,6 +82,9 @@ type Product struct {
 	SeoTitleEn       string   `json:"seoTitleEn,omitempty"`
 	SeoDescriptionEn string   `json:"seoDescriptionEn,omitempty"`
 	SeoKeywordsEn    string   `json:"seoKeywordsEn,omitempty"`
+	SeoTitleVi       string   `json:"seoTitleVi,omitempty"`
+	SeoDescriptionVi string   `json:"seoDescriptionVi,omitempty"`
+	SeoKeywordsVi    string   `json:"seoKeywordsVi,omitempty"`
 }
 
 type Catalog struct {

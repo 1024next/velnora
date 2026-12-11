@@ -7,8 +7,10 @@ The storefront and administrator UIs maintain their own local API types. Endpoin
 ## Conventions
 
 - Base path: `/api`; request and response bodies use UTF-8 JSON.
-- Success responses return the resource directly. Empty success responses use HTTP `204`.
-- Errors use one shape: `{ "error": "..." }`.
+- Every JSON API response uses `{ "code": number, "data": any|null, "msg": string }`.
+- Successful responses use `code: 1`, put the resource in `data`, and return an empty `msg`. Errors keep the appropriate HTTP status, use a stable custom negative numeric code, set `data: null`, and put the localized message in `msg`.
+- Error code groups: `-1000` invalid request, `-1001` missing token, `-1002` invalid token, `-1003` invalid credentials, `-1100` other authentication errors, `-2000` forbidden, `-3000` not found, `-4000` conflict, `-5000` oversized upload, `-5001` unsupported media, `-5002` rate limited, `-9000` server error, and `-9999` other HTTP errors.
+- Empty successful responses use HTTP `200` with `data: null`. CORS preflight remains HTTP `204`; static files, `robots.txt`, and `sitemap.xml` are not JSON API responses.
 - JSON request bodies are limited to 1 MiB, reject unknown fields, and must contain exactly one JSON value.
 - Customer and administrator credentials use `Authorization: Bearer <token>`.
 - Catalog language is selected with `Accept-Language` or `X-Locale`: `zh`, `en`, or `vi`.
@@ -19,10 +21,10 @@ The storefront and administrator UIs maintain their own local API types. Endpoin
 
 | Method | Path | Access | Response |
 | --- | --- | --- | --- |
-| `GET` | `/api/health` | Public | `{ "ok": true }` |
-| `GET` | `/api/catalog` | Public | Shop settings, week summary, and paginated `products` |
-| `GET` | `/api/products` | Public | `{ items, total, page, pageSize, hasMore }` |
-| `GET` | `/api/products/{id}` | Public | One localized product |
+| `GET` | `/api/health` | Public | `data: { "ok": true }` |
+| `GET` | `/api/catalog` | Public | Legacy alias; response is wrapped in the standard envelope |
+| `GET` | `/api/products` | Public | `data: { items, total, page, pageSize, hasMore }` |
+| `GET` | `/api/products/{id}` | Public | `data` contains one localized product |
 
 ## Customer account and orders
 
@@ -66,7 +68,7 @@ All `/api/admin/*` data and mutation routes require an administrator token. Logi
 | `PUT` | `/api/admin/shop` | Updated shop settings |
 | `GET` | `/api/admin/users` | Administrator list |
 | `GET` | `/api/admin/reviews` | Review list |
-| `DELETE` | `/api/admin/reviews/{id}` | Empty response (`204`) |
+| `DELETE` | `/api/admin/reviews/{id}` | `200` with `data: null` |
 | `GET` | `/api/admin/support/threads` | Support thread list |
 | `GET` | `/api/admin/support/messages/{sessionId}` | Thread messages |
 | `POST` | `/api/admin/support/messages/{sessionId}` | Created reply (`content`) |

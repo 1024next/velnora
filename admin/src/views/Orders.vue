@@ -6,7 +6,7 @@ import { L, statusText } from "../i18n";
 import { orderPageSizes, orderStatuses, orderStatusTagType, type OrderStatusFilter } from "../domain/orders";
 
 const orders = ref<Order[]>([]);
-const loading = ref(false);
+const loading = ref(true);
 const statusFilter = ref<OrderStatusFilter>("");
 const page = ref(1);
 const pageSize = ref(10);
@@ -143,7 +143,7 @@ onMounted(load);
           </el-radio-group>
         </div>
 
-        <el-table :data="current.items" border size="small">
+        <el-table v-loading="loading" :data="current.items" border size="small">
           <el-table-column prop="name" :label="L('商品', 'Product')" />
           <el-table-column :label="L('数量', 'Qty')" width="90">
             <template #default="{ row }">{{ row.qty }} {{ row.unit }}</template>

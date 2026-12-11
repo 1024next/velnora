@@ -6,7 +6,7 @@ import { api, type CustomerAccount, type CustomerActivity } from "../api";
 import { L } from "../i18n";
 
 const customers = ref<CustomerAccount[]>([]);
-const loading = ref(false);
+const loading = ref(true);
 const saving = ref(false);
 const keyword = ref("");
 const page = ref(1);

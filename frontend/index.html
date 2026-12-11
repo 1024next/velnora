@@ -10,48 +10,6 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://picsum.photos" />
-    <script>
-      (() => {
-        let locale = "zh";
-        try {
-          locale = localStorage.getItem("velnora-locale") || "";
-          if (!["zh", "en", "vi"].includes(locale)) {
-            locale = JSON.parse(localStorage.getItem("velnora-shop-store") || "{}").state?.locale || "zh";
-          }
-        } catch {}
-        if (!["zh", "en", "vi"].includes(locale)) locale = "zh";
-        window.__velnoraCatalogPrefetch = {
-          locale,
-          promise: fetch("/api/catalog?page=1&pageSize=24", { headers: { "Accept-Language": locale, "X-Locale": locale } })
-            .then((response) => response.ok ? response.json() : null)
-            .then((catalog) => {
-              if (location.pathname !== "/" || !Array.isArray(catalog?.products)) return catalog;
-              const firstProduct = ["scent", "tea", "tableware", "textile"]
-                .map((category) => catalog.products.find((product) => !product.featured && product.category === category && product.image))
-                .find(Boolean);
-              if (firstProduct?.image) {
-                const image = new URL(firstProduct.image, location.href);
-                if (image.hostname === "picsum.photos") {
-                  const match = image.pathname.match(/^\/seed\/(.+)\/\d+\/\d+$/);
-                  if (match) {
-                    const base = `${image.origin}/seed/${match[1]}`;
-                    const link = document.createElement("link");
-                    link.rel = "preload";
-                    link.as = "image";
-                    link.href = `${base}/400/400${image.search}`;
-                    link.setAttribute("imagesrcset", `${base}/400/400${image.search} 400w, ${base}/800/800${image.search} 800w`);
-                    link.setAttribute("imagesizes", "(max-width: 700px) 50vw, 400px");
-                    link.setAttribute("fetchpriority", "high");
-                    document.head.append(link);
-                  }
-                }
-              }
-              return catalog;
-            })
-            .catch(() => null),
-        };
-      })();
-    </script>
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

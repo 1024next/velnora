@@ -98,14 +98,6 @@ func paginateProducts(r *http.Request, list []store.Product, lang string, sales 
 	}
 }
 
-func (s *Server) catalog(w http.ResponseWriter, r *http.Request) {
-	lang := requestLocale(r)
-	cat := s.store.Catalog()
-	sales, ratings := s.productSortMetrics(r)
-	paged := paginateProducts(r, cat.Products, lang, sales, ratings)
-	writeJSON(w, http.StatusOK, CatalogResponse{Products: paged.Items})
-}
-
 func (s *Server) shopInfo(w http.ResponseWriter, r *http.Request) {
 	shop, err := s.store.Shop()
 	if err != nil {

@@ -15,7 +15,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    readonly code?: string,
+    readonly code?: number | string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -39,18 +39,30 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       : locale.value === "en"
         ? "Network connection failed. Please try again."
         : "网络连接失败，请稍后重试";
-    throw new ApiError(message, 0, "NETWORK_ERROR");
+    throw new ApiError(message, 0, -9998);
   }
   if (response.status === 204) return undefined as T;
-  const data = (await response.json().catch(() => null)) as (T & { error?: string; message?: string; code?: string }) | null;
+  const payload = (await response.json().catch(() => null)) as {
+    code?: number | string;
+    data?: T;
+    msg?: string;
+    error?: string;
+    message?: string;
+  } | null;
   if (response.status === 401) {
     if (!path.endsWith("/login") && !path.endsWith("/register")) {
       setToken("");
     }
-    throw new ApiError(data?.message || data?.error || "请先登录", 401, data?.code);
+    throw new ApiError(payload?.msg || payload?.message || payload?.error || "请先登录", 401, payload?.code);
   }
   if (!response.ok) {
-    throw new ApiError(data?.message || data?.error || `请求失败（${response.status}）`, response.status, data?.code);
+    throw new ApiError(payload?.msg || payload?.message || payload?.error || `请求失败（${response.status}）`, response.status, payload?.code);
   }
-  return data as T;
+  if (payload && typeof payload === "object" && "data" in payload && "code" in payload && "msg" in payload) {
+    if (payload.code !== 1 && payload.code !== "OK") {
+      throw new ApiError(payload.msg || `请求失败（${response.status}）`, response.status, payload.code);
+    }
+    return payload.data as T;
+  }
+  return payload as T;
 }

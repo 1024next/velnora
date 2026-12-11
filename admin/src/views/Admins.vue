@@ -6,7 +6,7 @@ import { api, type AdminUser } from "../api";
 import { L } from "../i18n";
 
 const users = ref<AdminUser[]>([]);
-const loading = ref(false);
+const loading = ref(true);
 const page = ref(1);
 const pageSize = ref(10);
 const dialogOpen = ref(false);

@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
-import { Navigate, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Navigate, Route, Routes, ScrollRestoration, useLocation } from "react-router-dom";
 import { useI18n } from "../lib/i18n";
 import { usePageSeo } from "../lib/seo";
 import { HomePage } from "../pages/HomePage";
@@ -53,61 +53,8 @@ const ShopPage = lazy(() => loadShopPage().then((m) => ({ default: m.ShopPage })
 const SupportPage = lazy(() => loadSupportPage().then((m) => ({ default: m.SupportPage })));
 const ServicePolicyPage = lazy(() => loadServicePolicyPage().then((m) => ({ default: m.ServicePolicyPage })));
 
-const scrollPositions = new Map<string, number>();
-let trackedPathname = window.location.pathname;
-let suppressScrollSave = false;
-
-if ("scrollRestoration" in window.history) {
-  window.history.scrollRestoration = "manual";
-}
-
-function ScrollManager() {
-  const { pathname } = useLocation();
-  const navType = useNavigationType();
-
-  // Snapshot while the previous page is still on screen. After commit, a shorter
-  // page clamps scrollY to 0 and the scroll listener would otherwise overwrite it.
-  if (pathname !== trackedPathname) {
-    scrollPositions.set(trackedPathname, window.scrollY);
-    suppressScrollSave = true;
-    trackedPathname = pathname;
-  }
-
-  useEffect(() => {
-    const onScroll = () => {
-      if (suppressScrollSave) return;
-      scrollPositions.set(pathname, window.scrollY);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [pathname]);
-
-  useLayoutEffect(() => {
-    const saved = scrollPositions.get(pathname);
-    const target = navType === "POP" && saved !== undefined ? saved : 0;
-    suppressScrollSave = true;
-    let frame = 0;
-    const started = performance.now();
-    const apply = () => {
-      window.scrollTo(0, target);
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const reached = target <= 2 || window.scrollY + 2 >= target;
-      const waitingForContent = maxScroll + 2 < target;
-      if (!reached && (waitingForContent || window.scrollY + 2 < target) && performance.now() - started < 1500) {
-        frame = window.requestAnimationFrame(apply);
-        return;
-      }
-      suppressScrollSave = false;
-    };
-    apply();
-    return () => {
-      window.cancelAnimationFrame(frame);
-      suppressScrollSave = false;
-    };
-  }, [pathname, navType]);
-
-  return null;
-}
+// Keep history-entry restoration within this app load. A full refresh starts at the top.
+const scrollStorageKey = `velnora-scroll-${Date.now()}`;
 
 function PrivateRouteSeoInner({ pathname }: { pathname: string }) {
   const { locale, L } = useI18n();
@@ -188,7 +135,7 @@ export function AppRoutes() {
 
   return (
     <>
-      <ScrollManager />
+      <ScrollRestoration getKey={(location) => location.key} storageKey={scrollStorageKey} />
       <PrivateRouteSeo />
       <Suspense
         fallback={

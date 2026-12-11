@@ -51,6 +51,9 @@ export interface Product {
   seoTitleEn?: string;
   seoDescriptionEn?: string;
   seoKeywordsEn?: string;
+  seoTitleVi?: string;
+  seoDescriptionVi?: string;
+  seoKeywordsVi?: string;
 }
 
 export interface Catalog {

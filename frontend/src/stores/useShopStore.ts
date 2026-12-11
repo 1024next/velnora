@@ -1,17 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { accountApi, ApiError, catalogApi, customerAuthApi, orderApi } from "../api";
+import { API_ERROR_CODES } from "../api/client";
 import type { Locale } from "../lib/i18n";
-import type { Address, CartLine, Catalog, CatalogProductsResponse, Contact, CustomerUser, Notice, Order, Product } from "../types/shop";
-
-declare global {
-  interface Window {
-    __velnoraCatalogPrefetch?: { locale: string; promise: Promise<CatalogProductsResponse | null> };
-  }
-}
+import type { Address, CartLine, Catalog, Contact, CustomerUser, Notice, Order, Product } from "../types/shop";
 
 interface ShopState {
   catalog: Catalog;
+  catalogLoading: boolean;
   catalogPage: number;
   catalogHasMore: boolean;
   catalogLoadingMore: boolean;
@@ -79,6 +75,7 @@ export const useShopStore = create<ShopState>()(
   persist(
     (set, get) => ({
       catalog: emptyCatalog,
+      catalogLoading: false,
       catalogPage: 1,
       catalogHasMore: false,
       catalogLoadingMore: false,
@@ -103,23 +100,23 @@ export const useShopStore = create<ShopState>()(
       },
 
       refreshCatalog: async () => {
+        set({ catalogLoading: true });
         try {
           const locale = get().locale;
-          const prefetch = typeof window !== "undefined" ? window.__velnoraCatalogPrefetch : undefined;
-          let data = prefetch?.locale === locale ? await prefetch.promise : null;
-          if (prefetch?.locale === locale) window.__velnoraCatalogPrefetch = undefined;
-          if (!data) data = await catalogApi.catalog(locale);
-          if (Array.isArray(data.products)) {
+          const data = await catalogApi.products({ page: 1, pageSize: 24 }, locale);
+          if (Array.isArray(data.items)) {
             set((state) => ({
-              catalog: { ...state.catalog, products: data.products },
-              catalogPage: 1,
-              catalogHasMore: data.products.length === 24,
+              catalog: { ...state.catalog, products: data.items },
+              catalogPage: data.page ?? 1,
+              catalogHasMore: data.hasMore,
             }));
           }
           const shop = await catalogApi.shop(locale).catch(() => null);
           if (shop) set((state) => ({ catalog: { ...state.catalog, shop } }));
         } catch {
           set((state) => ({ catalog: { ...state.catalog, products: [] } }));
+        } finally {
+          set({ catalogLoading: false });
         }
       },
 
@@ -209,7 +206,7 @@ export const useShopStore = create<ShopState>()(
           const user = await customerAuthApi.me(token);
           set({ user });
         } catch (error) {
-          if (error instanceof ApiError && error.code === "TOKEN_INVALID") {
+          if (error instanceof ApiError && error.code === API_ERROR_CODES.TOKEN_INVALID) {
             set({ token: "", user: null, orders: [], cart: [], favorites: [], address: null, addresses: [], notices: [] });
           }
           /* keep cached session offline */

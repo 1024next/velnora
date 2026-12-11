@@ -2,6 +2,22 @@ package httpapi
 
 import "net/http"
 
+const (
+	apiCodeBadRequest         = -1000
+	apiCodeTokenMissing       = -1001
+	apiCodeTokenInvalid       = -1002
+	apiCodeInvalidCredentials = -1003
+	apiCodeUnauthorized       = -1100
+	apiCodeForbidden          = -2000
+	apiCodeNotFound           = -3000
+	apiCodeConflict           = -4000
+	apiCodePayloadTooLarge    = -5000
+	apiCodeUnsupportedMedia   = -5001
+	apiCodeRateLimited        = -5002
+	apiCodeInternal           = -9000
+	apiCodeOtherHTTP          = -9999
+)
+
 type localizedMessage struct {
 	en string
 	vi string
@@ -77,29 +93,37 @@ func localizeErrorMessage(locale string, status int, message string) string {
 	return statusErrorMessage(status).en
 }
 
-func errorCode(status int) string {
+func errorCode(status int, semantic string) int {
+	switch semantic {
+	case "TOKEN_MISSING":
+		return apiCodeTokenMissing
+	case "TOKEN_INVALID":
+		return apiCodeTokenInvalid
+	case "INVALID_CREDENTIALS":
+		return apiCodeInvalidCredentials
+	}
 	switch status {
 	case http.StatusBadRequest:
-		return "BAD_REQUEST"
+		return apiCodeBadRequest
 	case http.StatusUnauthorized:
-		return "UNAUTHORIZED"
+		return apiCodeUnauthorized
 	case http.StatusForbidden:
-		return "FORBIDDEN"
+		return apiCodeForbidden
 	case http.StatusNotFound:
-		return "NOT_FOUND"
+		return apiCodeNotFound
 	case http.StatusConflict:
-		return "CONFLICT"
+		return apiCodeConflict
 	case http.StatusRequestEntityTooLarge:
-		return "PAYLOAD_TOO_LARGE"
+		return apiCodePayloadTooLarge
 	case http.StatusUnsupportedMediaType:
-		return "UNSUPPORTED_MEDIA_TYPE"
+		return apiCodeUnsupportedMedia
 	case http.StatusTooManyRequests:
-		return "TOO_MANY_REQUESTS"
+		return apiCodeRateLimited
 	default:
 		if status >= http.StatusInternalServerError {
-			return "INTERNAL_ERROR"
+			return apiCodeInternal
 		}
-		return "HTTP_ERROR"
+		return apiCodeOtherHTTP
 	}
 }
 
@@ -107,12 +131,7 @@ func writeErrorWithCode(w http.ResponseWriter, r *http.Request, status int, code
 	locale := requestLocale(r)
 	localized := localizeErrorMessage(locale, status, message)
 	w.Header().Set("Content-Language", locale)
-	writeJSON(w, status, ErrorResponse{
-		Status:  status,
-		Code:    code,
-		Message: localizeCodeMessage(locale, status, code, localized),
-		Error:   localizeCodeMessage(locale, status, code, localized),
-	})
+	writeAPIResponse(w, status, errorCode(status, code), nil, localizeCodeMessage(locale, status, code, localized))
 }
 
 func localizeCodeMessage(locale string, status int, code, fallback string) string {

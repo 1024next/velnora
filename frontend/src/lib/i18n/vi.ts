@@ -29,8 +29,6 @@ export const vi: Record<MessageKey, string> = {
   "home.searchPlaceholder": "Tìm hương liệu & ngải cứu, trà & đồ uống, đồ trà & đồ hương, vải vóc gia dụng",
   "home.allCount": "Tất cả {n} món",
   "home.goBrowse": "Xem tất cả",
-  "home.loadMore": "Kéo để xem thêm · {shown} / {total}",
-  "home.loadedAll": "Đã hiển thị tất cả {total} sản phẩm",
   "home.inStockShip": "Giao hàng quốc tế trực tiếp",
   "home.notifications": "Thông báo",
   "home.noNotifications": "Chưa có thông báo mới",

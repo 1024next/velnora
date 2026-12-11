@@ -29,8 +29,6 @@ export const en: Record<MessageKey, string> = {
   "home.searchPlaceholder": "Search incense & moxa, tea & drinks, tea & incense ware, home textiles",
   "home.allCount": "All {n} items",
   "home.goBrowse": "Shop all",
-  "home.loadMore": "Scroll for more · {shown} / {total}",
-  "home.loadedAll": "Showing all {total} products",
   "home.inStockShip": "Global Direct Shipping",
   "home.notifications": "Notifications",
   "home.noNotifications": "No new notifications",

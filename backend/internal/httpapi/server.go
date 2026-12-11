@@ -30,6 +30,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir(uploadDir))))
 	mux.HandleFunc("GET /robots.txt", s.robotsTxt)
 	mux.HandleFunc("GET /sitemap.xml", s.sitemapXML)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, r, http.StatusNotFound, "没有找到")
+	})
 	return logRequests(cors(mux))
 }
 
@@ -98,18 +101,17 @@ func writeError(w http.ResponseWriter, r *http.Request, status int, message stri
 	locale := requestLocale(r)
 	localized := localizeErrorMessage(locale, status, message)
 	w.Header().Set("Content-Language", locale)
-	writeJSON(w, status, ErrorResponse{
-		Status:  status,
-		Code:    errorCode(status),
-		Message: localized,
-		Error:   localized,
-	})
+	writeAPIResponse(w, status, errorCode(status, ""), nil, localized)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
+	writeAPIResponse(w, status, apiSuccessCode, value, "")
+}
+
+func writeAPIResponse(w http.ResponseWriter, status int, code int, data any, message string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
+	_ = json.NewEncoder(w).Encode(APIResponse{Code: code, Data: data, Msg: message})
 }
 
 func cors(next http.Handler) http.Handler {

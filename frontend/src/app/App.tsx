@@ -1,7 +1,9 @@
 import { useEffect } from "react";
-import { BrowserRouter } from "react-router-dom";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { useShopStore } from "../stores/useShopStore";
 import { AppRoutes } from "./router";
+
+const router = createBrowserRouter([{ path: "*", element: <AppRoutes /> }]);
 
 export function App() {
   const refreshCatalog = useShopStore((state) => state.refreshCatalog);
@@ -35,9 +37,5 @@ export function App() {
     };
   }, [refreshCatalog, refreshNotices, refreshOrders, refreshPrivate, refreshMe]);
 
-  return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
-  );
+  return <RouterProvider router={router} />;
 }

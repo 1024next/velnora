@@ -10,7 +10,7 @@ import ProductEdit from "./ProductEdit.vue";
 const router = useRouter();
 const route = useRoute();
 const products = ref<Product[]>([]);
-const loading = ref(false);
+const loading = ref(true);
 const editOpen = ref(false);
 const editId = ref("new");
 const keyword = ref("");
@@ -190,7 +190,15 @@ onMounted(load);
       </div>
     </el-card>
 
-    <el-dialog v-model="editOpen" width="min(1120px, calc(100vw - 32px))" top="3vh" destroy-on-close :show-close="false" class="product-edit-modal">
+    <el-dialog
+      v-model="editOpen"
+      width="min(1120px, calc(100vw - 32px))"
+      top="3vh"
+      destroy-on-close
+      :show-close="false"
+      :close-on-click-modal="false"
+      class="product-edit-modal"
+    >
       <ProductEdit
         v-if="editOpen"
         :key="editId"
