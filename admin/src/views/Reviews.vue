@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { ElMessage } from "element-plus";
+import { ElButton, ElCard, ElCol, ElInput, ElLink, ElMessage, ElOption, ElRow, ElSelect, ElStatistic, ElTable, ElTableColumn } from "element-plus";
 import { Refresh, Search } from "@element-plus/icons-vue";
 import { api, type Product, type Review } from "../api";
 import { L } from "../i18n";
+import { reviewRatingFilters, type ReviewRatingFilter } from "../domain/reviews";
 
 const router = useRouter();
 const loading = ref(true);
 const reviews = ref<Review[]>([]);
 const products = ref<Product[]>([]);
 const keyword = ref("");
-const ratingFilter = ref<number | "">("");
+const ratingFilter = ref<ReviewRatingFilter>("");
 const page = ref(1);
 const pageSize = ref(10);
 
@@ -123,7 +124,7 @@ onMounted(load);
         clearable
         style="width: 140px"
       >
-        <el-option v-for="n in [5, 4, 3, 2, 1]" :key="n" :label="`${n} ★`" :value="n" />
+        <el-option v-for="rating in reviewRatingFilters" :key="rating" :label="`${rating} ★`" :value="rating" />
       </el-select>
       <el-button :icon="Refresh" @click="load">{{ L("刷新", "Refresh") }}</el-button>
     </div>

@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
-import { IconButton, LoadingMark, Screen } from "../components/ui";
+import { LoadingMark, Screen } from "../components/ui";
+import { StickyPageHeader } from "../components/StickyPageHeader";
 import { supportApi, type SupportMessage } from "../api";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 import type { Product } from "../types/shop";
-
-interface ChatMessage {
-  id: string;
-  role: "agent" | "user";
-  text: string;
-  time: string;
-}
+import type { ChatMessage } from "../types/support";
 
 function getGuestSessionId() {
   const key = "velnora-support-sid";
@@ -138,17 +133,13 @@ export function SupportPage() {
         </form>
       }
     >
-      <header className="toolbar" style={{ marginBottom: 12 }}>
-        <IconButton name="back" label={t("common.back")} onClick={() => navigate(-1)} />
-        <div className="support-head-title">
-          <strong>{L("在线客服", "Studio Support", "Hỗ trợ trực tuyến")}</strong>
-          <span>
-            <i className="support-online-dot" />
-            {L("在线", "Online", "Trực tuyến")}
-          </span>
-        </div>
-        <span style={{ width: 44 }} />
-      </header>
+      <StickyPageHeader
+        title={L("在线客服", "Studio Support", "Hỗ trợ trực tuyến")}
+        onBack={() => navigate(-1)}
+        backLabel={t("common.back")}
+        tone="quiet"
+        subtitle={<span className="support-header-status"><i className="support-online-dot" />{L("在线", "Online", "Trực tuyến")}</span>}
+      />
 
       {product ? (
         <button

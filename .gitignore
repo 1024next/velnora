@@ -5,6 +5,7 @@ dist/
 .idea/
 .vscode/
 *.local
+.local/
 .env
 .env.*
 !.env.example

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { ElButton, ElCard, ElMessage, ElTable, ElTableColumn, ElTag } from "element-plus";
 import { Plus } from "@element-plus/icons-vue";
 import { api, type AdminUser } from "../api";
 import { L } from "../i18n";

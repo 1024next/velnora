@@ -73,6 +73,13 @@
     padding-right: 36px;
   }
 
+  .page-sticky-header {
+    margin-left: -36px;
+    margin-right: -36px;
+    padding-left: 36px;
+    padding-right: 36px;
+  }
+
   .pdp-dock,
   .checkout-dock,
   .cart-checkout-dock,
@@ -239,6 +246,12 @@
   }
 
   .shop-sticky-header {
+    top: 60px;
+    margin-top: -24px;
+    padding-top: 18px;
+  }
+
+  .page-sticky-header {
     top: 60px;
     margin-top: -24px;
     padding-top: 18px;

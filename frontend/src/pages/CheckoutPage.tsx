@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Field, IconButton, LoadingMark, Row, Screen, SectionLabel } from "../components/ui";
+import { Field, LoadingMark, Row, Screen, SectionLabel } from "../components/ui";
+import { StickyPageHeader } from "../components/StickyPageHeader";
 import { formatYuan } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
@@ -109,12 +110,7 @@ export function CheckoutPage() {
         </div>
       }
     >
-      <header className="toolbar notice-toolbar">
-        <div className="notice-toolbar-left">
-          <IconButton name="back" label={t("common.back")} onClick={() => navigate("/cart")} />
-          <h1 className="notice-title">{t("checkout.title")}</h1>
-        </div>
-      </header>
+      <StickyPageHeader title={t("checkout.title")} onBack={() => navigate("/cart")} backLabel={t("common.back")} tone="quiet" />
 
       <form
         id="checkout"

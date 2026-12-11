@@ -23,24 +23,24 @@ var allowedImageExt = map[string]bool{
 
 func (s *Server) adminUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
-		writeError(w, http.StatusBadRequest, "图片大小不能超过 10MB")
+		writeError(w, r, http.StatusBadRequest, "图片大小不能超过 10MB")
 		return
 	}
 	file, header, err := r.FormFile("file")
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "请选择要上传的图片")
+		writeError(w, r, http.StatusBadRequest, "请选择要上传的图片")
 		return
 	}
 	defer file.Close()
 
 	ext := strings.ToLower(filepath.Ext(header.Filename))
 	if !allowedImageExt[ext] {
-		writeError(w, http.StatusBadRequest, "仅支持 jpg / png / webp / gif 图片")
+		writeError(w, r, http.StatusBadRequest, "仅支持 jpg / png / webp / gif 图片")
 		return
 	}
 
 	if err := os.MkdirAll(uploadDir, 0o755); err != nil {
-		writeError(w, http.StatusInternalServerError, "无法创建上传目录")
+		writeError(w, r, http.StatusInternalServerError, "无法创建上传目录")
 		return
 	}
 
@@ -51,13 +51,13 @@ func (s *Server) adminUpload(w http.ResponseWriter, r *http.Request) {
 
 	dst, err := os.Create(dstPath)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "保存图片失败")
+		writeError(w, r, http.StatusInternalServerError, "保存图片失败")
 		return
 	}
 	defer dst.Close()
 
 	if _, err := io.Copy(dst, file); err != nil {
-		writeError(w, http.StatusInternalServerError, "写入图片失败")
+		writeError(w, r, http.StatusInternalServerError, "写入图片失败")
 		return
 	}
 

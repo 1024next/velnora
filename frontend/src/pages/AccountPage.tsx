@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { VelnoraMark } from "../components/Logo";
-import { Field, IconButton, PrimaryDock, Row, Screen, Sheet, TabBar } from "../components/ui";
+import { Field, PrimaryDock, Row, Screen, Sheet, TabBar } from "../components/ui";
+import { StickyPageHeader } from "../components/StickyPageHeader";
 import { formatYuan, iconFor } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
@@ -45,7 +46,7 @@ export function AccountPage() {
       <div className="account-page">
         <button
           type="button"
-          className="glass account-profile pressable"
+          className="glass account-profile"
           onClick={() => {
             if (!user) {
               navigate("/login", { state: { from: "/account" } });
@@ -66,17 +67,17 @@ export function AccountPage() {
           <Icon name="chevron" size={16} className="chevron" />
         </button>
         <div className="account-stats">
-          <button type="button" className="glass account-stat pressable" onClick={() => navigate("/orders")}>
+          <button type="button" className="glass account-stat" onClick={() => navigate("/orders")}>
             <span className="account-stat-num">{pending.length}</span>
             <span className="account-stat-label">{t("account.pending")}</span>
           </button>
-          <button type="button" className="glass account-stat pressable" onClick={() => navigate("/orders")}>
+          <button type="button" className="glass account-stat" onClick={() => navigate("/orders")}>
             <span className="account-stat-num">{done.length}</span>
             <span className="account-stat-label">{t("account.shipped")}</span>
           </button>
         </div>
         {nextOrder ? (
-          <button type="button" className="glass account-link pressable" onClick={() => navigate(`/order/${nextOrder.id}`)}>
+          <button type="button" className="glass account-link" onClick={() => navigate(`/order/${nextOrder.id}`)}>
             <Icon name="package" size={18} />
             <span>{t("account.pending")}</span>
             <em>{nextOrder.id}</em>
@@ -91,12 +92,14 @@ export function AccountPage() {
             value={orders.length > 0 ? String(orders.length) : undefined}
             chevron
             onClick={() => navigate("/orders")}
+            animated={false}
           />
           <Row
             icon="mapPin"
             title={t("account.address")}
             chevron
             onClick={() => navigate("/address")}
+            animated={false}
           />
           <Row
             icon="heart"
@@ -104,6 +107,7 @@ export function AccountPage() {
             value={favorites.length > 0 ? String(favorites.length) : undefined}
             chevron
             onClick={() => navigate("/favorites")}
+            animated={false}
           />
           <Row
             icon="globe"
@@ -111,18 +115,21 @@ export function AccountPage() {
             value={languageValue}
             chevron
             onClick={() => setLangSheet(true)}
+            animated={false}
           />
           <Row
             icon="store"
             title={t("account.storeInfo")}
             chevron
             onClick={() => setStudio(true)}
+            animated={false}
           />
           <Row
             icon="package"
             title={L("配送与售后", "Shipping & Returns", "Vận chuyển & hậu mãi")}
             chevron
             onClick={() => navigate("/service-policy")}
+            animated={false}
           />
         </div>
       </div>
@@ -142,6 +149,7 @@ export function AccountPage() {
                 setLocale("zh");
                 setLangSheet(false);
               }}
+              animated={false}
             />
             <Row
               icon={locale === "en" ? "check" : "globe"}
@@ -152,6 +160,7 @@ export function AccountPage() {
                 setLocale("en");
                 setLangSheet(false);
               }}
+              animated={false}
             />
             <Row
               icon={locale === "vi" ? "check" : "globe"}
@@ -162,6 +171,7 @@ export function AccountPage() {
                 setLocale("vi");
                 setLangSheet(false);
               }}
+              animated={false}
             />
           </div>
         </Sheet>
@@ -272,12 +282,7 @@ export function FavoritesPage() {
       variant="list"
       dock={items.length === 0 ? <PrimaryDock label={t("common.goShop")} onClick={() => navigate("/shop")} /> : undefined}
     >
-      <header className="toolbar notice-toolbar">
-        <div className="notice-toolbar-left">
-          <IconButton name="back" label={t("common.back")} onClick={() => navigate("/account")} />
-          <h1 className="notice-title">{t("account.myFavorites")}</h1>
-        </div>
-      </header>
+      <StickyPageHeader title={t("account.myFavorites")} onBack={() => navigate("/account")} backLabel={t("common.back")} tone="quiet" />
       {items.length === 0 ? (
         <p className="note">{t("account.favEmpty")}</p>
       ) : (
@@ -293,6 +298,7 @@ export function FavoritesPage() {
               muted={product.stock <= 0}
               chevron
               onClick={() => navigate(`/product/${product.id}`)}
+              animated={false}
             />
           ))}
         </div>
@@ -346,12 +352,7 @@ export function AddressPage() {
 
   return (
     <Screen tone="quiet" variant="list" pcWidth="medium" dock={isAdding ? <PrimaryDock label={t("account.saveAddress")} onClick={save} /> : undefined}>
-      <header className="toolbar notice-toolbar">
-        <div className="notice-toolbar-left">
-          <IconButton name="back" label={t("common.back")} onClick={() => navigate(backTo)} />
-          <h1 className="notice-title">{t("account.addressTitle")}</h1>
-        </div>
-      </header>
+      <StickyPageHeader title={t("account.addressTitle")} onBack={() => navigate(backTo)} backLabel={t("common.back")} tone="quiet" />
       <p className="note">{t("account.addressDesc")}</p>
       {!isAdding ? <div className="address-book-list">
         {addresses.map((item) => <article key={item.id} className={`glass address-saved${isSelectedAddress(item) ? " selected" : ""}`}>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { ElButton, ElCard, ElMessage } from "element-plus";
 import { ArrowLeft, Upload } from "@element-plus/icons-vue";
 import { api, categories, type Category, type Product } from "../api";
 import { catText, L, t } from "../i18n";
+import type { SeoPreviewLanguage } from "../domain/products";
 
 const props = defineProps<{ productId: string; featuredCount: number }>();
 const emit = defineEmits<{ cancel: []; saved: [] }>();
@@ -45,7 +46,7 @@ const draft = reactive({
   seoKeywordsEn: "",
 });
 const newImageUrl = ref("");
-const seoPreviewLang = ref<"zh" | "en">("zh");
+const seoPreviewLang = ref<SeoPreviewLanguage>("zh");
 const featuredLimitReached = computed(() => !draft.featured && props.featuredCount >= 5);
 
 function fill(product?: Product) {

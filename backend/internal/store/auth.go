@@ -19,8 +19,11 @@ const (
 )
 
 var (
-	ErrUnauthorized = errors.New("账号或密码不对")
-	ErrUserExists   = errors.New("账号已存在")
+	ErrUnauthorized       = errors.New("账号或密码不对")
+	ErrInvalidCredentials = errors.New("手机号或密码不对")
+	ErrUserExists         = errors.New("账号已存在")
+	ErrTokenMissing       = errors.New("缺少登录凭证")
+	ErrTokenInvalid       = errors.New("登录凭证无效或已过期")
 )
 
 type AdminUser struct {
@@ -46,27 +49,8 @@ var (
 	memSessions = map[string]memorySession{}
 )
 
-func (s *Store) ensureAdminSchemaAndSeed(ctx context.Context, defaultUser, defaultPass string) error {
-	username := strings.TrimSpace(defaultUser)
-	if username == "" {
-		username = "admin"
-	}
-	password := defaultPass
-	if password == "" {
-		password = "123456"
-	}
-
+func (s *Store) ensureAdminSchema(ctx context.Context) error {
 	if s.db == nil {
-		memMu.Lock()
-		defer memMu.Unlock()
-		if _, ok := memUsers[username]; !ok {
-			hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-			if err != nil {
-				return err
-			}
-			memUsers[username] = memoryUser{id: memNextID, username: username, passwordHash: string(hash)}
-			memNextID++
-		}
 		return nil
 	}
 
@@ -80,24 +64,7 @@ func (s *Store) ensureAdminSchemaAndSeed(ctx context.Context, defaultUser, defau
 		return err
 	}
 
-	var count int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM admin_users`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.ExecContext(
-		ctx,
-		`INSERT INTO admin_users (username, password_hash) VALUES (?, ?)`,
-		username, string(hash),
-	)
-	return err
+	return nil
 }
 
 func (s *Store) RegisterAdmin(username, password string) (string, AdminUser, error) {
@@ -194,7 +161,7 @@ func (s *Store) LoginAdmin(username, password string) (string, AdminUser, error)
 func (s *Store) VerifyAdminToken(token string) (AdminUser, error) {
 	token = strings.TrimSpace(token)
 	if token == "" {
-		return AdminUser{}, ErrUnauthorized
+		return AdminUser{}, ErrTokenMissing
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -215,7 +182,7 @@ func (s *Store) VerifyAdminToken(token string) (AdminUser, error) {
 	if ok && time.Now().Before(entry.expiresAt) {
 		return entry.user, nil
 	}
-	return AdminUser{}, ErrUnauthorized
+	return AdminUser{}, ErrTokenInvalid
 }
 
 func (s *Store) ListAdmins() []AdminUser {

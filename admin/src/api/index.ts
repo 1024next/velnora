@@ -7,7 +7,7 @@ import { adminSupportApi } from "./support";
 import { adminUsersApi } from "./users";
 
 export { ApiError, getToken, setToken } from "./client";
-export { categories, statusLabel } from "./types";
+export { categories } from "./types";
 export type {
   AdminUser,
   AuthResponse,

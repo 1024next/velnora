@@ -147,9 +147,3 @@ export const categories: Array<{ id: Category; label: string }> = [
   { id: "tableware", label: "茶器与香具" },
   { id: "textile", label: "家居布艺" },
 ];
-
-export const statusLabel: Record<OrderStatus, string> = {
-  pending: "待发出",
-  shipped: "已发出",
-  done: "已完成",
-};

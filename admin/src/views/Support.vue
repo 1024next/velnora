@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
-import { ElMessage } from "element-plus";
+import { ElButton, ElCard, ElCol, ElMessage, ElRow } from "element-plus";
 import { Refresh } from "@element-plus/icons-vue";
 import { api, type SupportMessage, type SupportThread } from "../api";
 import { L } from "../i18n";

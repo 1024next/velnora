@@ -3,7 +3,6 @@ import { Navigate, Route, Routes, useLocation, useNavigationType } from "react-r
 import { useI18n } from "../lib/i18n";
 import { usePageSeo } from "../lib/seo";
 import { HomePage } from "../pages/HomePage";
-import { ProductPage } from "../pages/ProductPage";
 
 const loadAccountPage = () => import("../pages/AccountPage");
 const loadAuthPage = () => import("../pages/AuthPage");
@@ -49,6 +48,7 @@ const CheckoutPage = lazy(() => loadCheckoutPage().then((m) => ({ default: m.Che
 const NotificationsPage = lazy(() => loadNotificationsPage().then((m) => ({ default: m.NotificationsPage })));
 const OrderDetailPage = lazy(() => loadOrdersPage().then((m) => ({ default: m.OrderDetailPage })));
 const OrdersPage = lazy(() => loadOrdersPage().then((m) => ({ default: m.OrdersPage })));
+const ProductPage = lazy(() => loadProductPage().then((m) => ({ default: m.ProductPage })));
 const ShopPage = lazy(() => loadShopPage().then((m) => ({ default: m.ShopPage })));
 const SupportPage = lazy(() => loadSupportPage().then((m) => ({ default: m.SupportPage })));
 const ServicePolicyPage = lazy(() => loadServicePolicyPage().then((m) => ({ default: m.ServicePolicyPage })));

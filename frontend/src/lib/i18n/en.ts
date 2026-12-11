@@ -145,7 +145,6 @@ export const en: Record<MessageKey, string> = {
   "auth.submitRegister": "Create Account",
   "auth.loggingIn": "Signing in...",
   "auth.registering": "Creating account...",
-  "auth.demoFill": "Fill demo account (13800138000 / 123456)",
   "auth.noAccount": "Don't have an account?",
   "auth.hasAccount": "Already have an account?",
   "auth.goRegister": "Sign Up",

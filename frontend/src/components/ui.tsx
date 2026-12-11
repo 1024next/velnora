@@ -14,50 +14,6 @@ export function LoadingMark() {
   return <span className="button-loading-mark" aria-hidden="true" />;
 }
 
-function useCount(target: number, animate: boolean) {
-  const [value, setValue] = useState(animate ? 0 : target);
-  useEffect(() => {
-    if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setValue(target);
-      return;
-    }
-    const started = performance.now();
-    let frame = 0;
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - started) / 400);
-      const eased = 1 - (1 - progress) ** 3;
-      setValue(Math.round(target * eased));
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [target, animate]);
-  return value;
-}
-
-export function Figure({
-  value,
-  unit,
-  unitPlacement = "end",
-  size = "hero",
-  animate = false,
-}: {
-  value: number;
-  unit?: string;
-  unitPlacement?: "start" | "end";
-  size?: "hero" | "panel" | "tile";
-  animate?: boolean;
-}) {
-  const shown = useCount(value, animate);
-  return (
-    <p className={`figure figure-${size}`}>
-      {unit && unitPlacement === "start" ? <span className="figure-unit prefix">{unit}</span> : null}
-      <span className="figure-digits">{shown.toLocaleString("zh-CN")}</span>
-      {unit && unitPlacement === "end" ? <span className="figure-unit suffix">{unit}</span> : null}
-    </p>
-  );
-}
-
 function PcNav() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -223,6 +179,7 @@ export function Row({
   current = false,
   muted = false,
   chevron = false,
+  animated = true,
   onClick,
 }: {
   icon?: string;
@@ -233,6 +190,7 @@ export function Row({
   current?: boolean;
   muted?: boolean;
   chevron?: boolean;
+  animated?: boolean;
   onClick?: () => void;
 }) {
   const className = cx("row", Boolean(sub) && "sub", !icon && !image && "plain", current && "current", muted && "muted");
@@ -255,7 +213,7 @@ export function Row({
   );
   if (!onClick) return <div className={className}>{body}</div>;
   return (
-    <button type="button" className={cx(className, "pressable")} onClick={onClick}>
+    <button type="button" className={cx(className, animated && "pressable")} onClick={onClick}>
       {body}
     </button>
   );

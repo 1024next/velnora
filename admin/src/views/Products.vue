@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ElMessage } from "element-plus";
+import { ElButton, ElCard, ElImage, ElInput, ElMessage, ElOption, ElSelect, ElTable, ElTableColumn } from "element-plus";
 import { Plus, Search } from "@element-plus/icons-vue";
 import { api, categories, type Product } from "../api";
 import { catText, L, locale } from "../i18n";

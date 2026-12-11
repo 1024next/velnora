@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { accountApi } from "../api";
 import { Icon } from "../components/Icon";
-import { IconButton, Screen } from "../components/ui";
+import { Screen } from "../components/ui";
+import { StickyPageHeader } from "../components/StickyPageHeader";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 
@@ -55,12 +56,12 @@ export function NotificationsPage() {
 
   return (
     <Screen tone="quiet" variant="list" pcWidth="medium">
-      <header className="toolbar notice-toolbar">
-        <div className="notice-toolbar-left">
-          <IconButton name="back" label={t("common.back")} onClick={() => navigate(-1)} />
-          <h1 className="notice-title">{t("home.notifications")}</h1>
-        </div>
-        {unreadCount > 0 ? (
+      <StickyPageHeader
+        title={t("home.notifications")}
+        onBack={() => navigate(-1)}
+        backLabel={t("common.back")}
+        tone="quiet"
+        right={unreadCount > 0 ? (
           <button
             type="button"
             className="notice-clear-btn pressable"
@@ -71,8 +72,8 @@ export function NotificationsPage() {
           >
             {L("清除未读", "Clear unread", "Đánh dấu đã đọc")}
           </button>
-        ) : null}
-      </header>
+        ) : undefined}
+      />
 
       <p className="notice-summary">
         {unreadCount > 0 ? count(unreadCount, "unread") : t("home.noNotifications")}

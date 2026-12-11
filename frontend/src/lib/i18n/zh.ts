@@ -143,7 +143,6 @@ export const zh = {
   "auth.submitRegister": "注册并登录",
   "auth.loggingIn": "正在登录...",
   "auth.registering": "正在注册...",
-  "auth.demoFill": "一键填入体验账号（13800138000 / 123456）",
   "auth.noAccount": "还没有账号？",
   "auth.hasAccount": "已有账号？",
   "auth.goRegister": "立即注册",

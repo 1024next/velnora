@@ -36,11 +36,21 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, err := s.store.VerifyAdminToken(extractToken(r)); err != nil {
-			writeError(w, http.StatusUnauthorized, "请先登录")
+			writeTokenError(w, r)
 			return
 		}
 		next(w, r)
 	}
+}
+
+func writeTokenError(w http.ResponseWriter, r *http.Request) {
+	code := "TOKEN_INVALID"
+	message := store.ErrTokenInvalid.Error()
+	if extractToken(r) == "" {
+		code = "TOKEN_MISSING"
+		message = store.ErrTokenMissing.Error()
+	}
+	writeErrorWithCode(w, r, http.StatusUnauthorized, code, message)
 }
 
 func extractToken(r *http.Request) string {
@@ -68,24 +78,32 @@ func decode(w http.ResponseWriter, r *http.Request, dest any) error {
 	return nil
 }
 
-func writeStoreError(w http.ResponseWriter, err error) {
+func writeStoreError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusNotFound, err.Error())
+		writeError(w, r, http.StatusNotFound, err.Error())
 	case errors.Is(err, store.ErrUnauthorized):
-		writeError(w, http.StatusUnauthorized, err.Error())
+		writeError(w, r, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, store.ErrUserExists):
-		writeError(w, http.StatusConflict, err.Error())
+		writeError(w, r, http.StatusConflict, err.Error())
 	case errors.Is(err, store.ErrInvalid), errors.Is(err, store.ErrStock):
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, r, http.StatusBadRequest, err.Error())
 	default:
 		log.Printf("api internal error: %v", err)
-		writeError(w, http.StatusInternalServerError, "服务暂时不可用")
+		writeError(w, r, http.StatusInternalServerError, "服务暂时不可用")
 	}
 }
 
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
+func writeError(w http.ResponseWriter, r *http.Request, status int, message string) {
+	locale := requestLocale(r)
+	localized := localizeErrorMessage(locale, status, message)
+	w.Header().Set("Content-Language", locale)
+	writeJSON(w, status, ErrorResponse{
+		Status:  status,
+		Code:    errorCode(status),
+		Message: localized,
+		Error:   localized,
+	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

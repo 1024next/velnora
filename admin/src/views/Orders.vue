@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { ElButton, ElCard, ElMessage, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn } from "element-plus";
 import { api, type Order, type OrderStatus } from "../api";
 import { L, statusText } from "../i18n";
+import { orderPageSizes, orderStatuses, orderStatusTagType, type OrderStatusFilter } from "../domain/orders";
 
 const orders = ref<Order[]>([]);
 const loading = ref(false);
-const statusFilter = ref<"" | OrderStatus>("");
+const statusFilter = ref<OrderStatusFilter>("");
 const page = ref(1);
 const pageSize = ref(10);
 const current = ref<Order | null>(null);
 const drawerOpen = ref(false);
-const statuses: OrderStatus[] = ["pending", "shipped", "done"];
 
 watch([statusFilter, pageSize], () => {
   page.value = 1;
@@ -25,12 +25,6 @@ const paged = computed(() => {
   const start = (page.value - 1) * pageSize.value;
   return filtered.value.slice(start, start + pageSize.value);
 });
-
-function tagType(status: OrderStatus) {
-  if (status === "pending") return "warning";
-  if (status === "shipped") return "primary";
-  return "success";
-}
 
 function formatTime(iso: string) {
   const date = new Date(iso);
@@ -52,6 +46,10 @@ async function load() {
 function openDetail(order: Order) {
   current.value = order;
   drawerOpen.value = true;
+}
+
+function openOrderRow(row: unknown) {
+  openDetail(row as Order);
 }
 
 async function setStatus(status: OrderStatus) {
@@ -100,12 +98,12 @@ onMounted(load);
       </el-table-column>
       <el-table-column :label="L('状态', 'Status')" width="110">
         <template #default="{ row }">
-          <el-tag :type="tagType(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
+          <el-tag :type="orderStatusTagType(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column :label="L('操作', 'Action')" width="120" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openDetail(row)">{{ L("查看详情", "Details") }}</el-button>
+          <el-button link type="primary" @click="openOrderRow(row)">{{ L("查看详情", "Details") }}</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -114,7 +112,7 @@ onMounted(load);
       <el-pagination
         v-model:current-page="page"
         v-model:page-size="pageSize"
-        :page-sizes="[10, 20, 50]"
+        :page-sizes="orderPageSizes"
         :total="filtered.length"
         layout="total, sizes, prev, pager, next"
         background
@@ -139,7 +137,7 @@ onMounted(load);
         <div style="margin-bottom: 20px">
           <div style="font-size: 13px; color: #6b7280; margin-bottom: 8px">{{ L("流转状态", "Order Status") }}</div>
           <el-radio-group :model-value="current.status" @change="(val) => setStatus(val as OrderStatus)">
-            <el-radio-button v-for="status in statuses" :key="status" :value="status">
+            <el-radio-button v-for="status in orderStatuses" :key="status" :value="status">
               {{ statusText(status) }}
             </el-radio-button>
           </el-radio-group>

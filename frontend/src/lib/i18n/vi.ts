@@ -145,7 +145,6 @@ export const vi: Record<MessageKey, string> = {
   "auth.submitRegister": "Tạo tài khoản",
   "auth.loggingIn": "Đang đăng nhập...",
   "auth.registering": "Đang tạo tài khoản...",
-  "auth.demoFill": "Dùng tài khoản thử (13800138000 / 123456)",
   "auth.noAccount": "Chưa có tài khoản?",
   "auth.hasAccount": "Đã có tài khoản?",
   "auth.goRegister": "Đăng ký",

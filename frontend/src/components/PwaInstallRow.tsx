@@ -45,7 +45,7 @@ export function PwaInstallRow() {
 
   return (
     <>
-      <button type="button" className="glass account-link pressable" onClick={() => void install()} disabled={installed}>
+      <button type="button" className="glass account-link" onClick={() => void install()} disabled={installed}>
         <Icon name={installed ? "check" : "sparkles"} size={18} />
         <span>{installed ? L("已安装 Velnora", "Velnora is installed", "Đã cài Velnora") : L("安装 Velnora", "Install Velnora", "Cài đặt Velnora")}</span>
         {!installed ? <Icon name="chevron" size={14} className="chevron" /> : null}

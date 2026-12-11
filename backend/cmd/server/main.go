@@ -16,16 +16,12 @@ func main() {
 	redisAddr := envOr("REDIS_ADDR", "127.0.0.1:6379")
 	redisPassword := os.Getenv("REDIS_PASSWORD")
 	redisDB, _ := strconv.Atoi(envOr("REDIS_DB", "0"))
-	adminUser := envOr("ADMIN_USERNAME", "admin")
-	adminPass := envOr("ADMIN_PASSWORD", "123456")
 
 	data, err := store.Open(store.Config{
 		MySQLDSN:      dsn,
 		RedisAddr:     redisAddr,
 		RedisPassword: redisPassword,
 		RedisDB:       redisDB,
-		AdminUsername: adminUser,
-		AdminPassword: adminPass,
 	})
 	if err != nil {
 		log.Fatal(err)

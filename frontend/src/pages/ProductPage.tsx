@@ -4,13 +4,15 @@ import { Icon } from "../components/Icon";
 import { ProductGallery } from "../components/product/ProductGallery";
 import { ProductLightbox } from "../components/product/ProductLightbox";
 import { SmartImage } from "../components/SmartImage";
-import { BackToTop, IconButton, LoadingMark, Row, Screen, SectionLabel, Sheet } from "../components/ui";
+import { BackToTop, LoadingMark, Row, Screen, SectionLabel, Sheet } from "../components/ui";
+import { StickyPageHeader } from "../components/StickyPageHeader";
 import { reviewApi } from "../api";
 import { useI18n } from "../lib/i18n";
 import { resolveAbsoluteUrl, resolveSiteOrigin, usePageSeo } from "../lib/seo";
 import { rememberedProduct } from "../lib/productCache";
 import { useShopStore } from "../stores/useShopStore";
 import type { Review } from "../types/shop";
+import { productSections, type ProductSection } from "../types/product";
 
 export function ProductPage() {
   const navigate = useNavigate();
@@ -45,7 +47,7 @@ export function ProductPage() {
   const [justAdded, setJustAdded] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [scrolled, setScrolled] = useState(false);
-  const [activeTab, setActiveTab] = useState<"goods" | "reviews" | "detail">("goods");
+  const [activeTab, setActiveTab] = useState<ProductSection>("goods");
   const reviewsRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 
@@ -273,7 +275,7 @@ export function ProductPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  function scrollToSection(tab: "goods" | "reviews" | "detail") {
+  function scrollToSection(tab: ProductSection) {
     setActiveTab(tab);
     if (tab === "goods") {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -329,10 +331,7 @@ export function ProductPage() {
     if (!lookupSettled) return null;
     return (
       <Screen tone="quiet" variant="list">
-        <header className="toolbar">
-          <IconButton name="back" label={t("common.back")} onClick={goBack} />
-        </header>
-        <h1 className="large-title">{t("product.notFound")}</h1>
+        <StickyPageHeader title={t("product.notFound")} onBack={goBack} backLabel={t("common.back")} tone="quiet" />
         <p className="note">{t("product.notFoundDesc")}</p>
       </Screen>
     );
@@ -385,15 +384,6 @@ export function ProductPage() {
                 </button>
               </div>
             </div>
-            <IconButton
-              large
-              name="search"
-              label={t("common.search")}
-              onClick={() => {
-                sessionStorage.setItem("velnora-focus-search", "1");
-                navigate("/shop");
-              }}
-            />
           </div>
         )
       }
@@ -404,13 +394,13 @@ export function ProductPage() {
         </button>
 
         <nav className={`pdp-top-tabs${scrolled ? " visible" : ""}`} aria-label="Product sections">
-          {(
-            [
-              ["goods", L("商品", "Goods", "Sản phẩm")],
-              ["reviews", L("评价", "Reviews", "Đánh giá")],
-              ["detail", L("详情", "Details", "Chi tiết")],
-            ] as const
-          ).map(([key, label]) => (
+          {productSections.map((key) => {
+            const label = key === "goods"
+              ? L("商品", "Goods", "Sản phẩm")
+              : key === "reviews"
+                ? L("评价", "Reviews", "Đánh giá")
+                : L("详情", "Details", "Chi tiết");
+            return (
             <button
               key={key}
               type="button"
@@ -419,7 +409,8 @@ export function ProductPage() {
             >
               {label}
             </button>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="pdp-top-actions">

@@ -13,11 +13,6 @@ export interface Shop {
   siteUrl?: string;
 }
 
-export interface Week {
-  values: number[];
-  unit: string;
-}
-
 export interface Product {
   id: string;
   name: string;
@@ -55,12 +50,11 @@ export interface Product {
 
 export interface Catalog {
   shop: Shop;
-  week: Week;
   products: Product[];
-  total?: number;
-  page?: number;
-  pageSize?: number;
-  hasMore?: boolean;
+}
+
+export interface CatalogProductsResponse {
+  products: Product[];
 }
 
 export interface ProductPageResult {
@@ -104,14 +98,6 @@ export interface Review {
   createdAt: string;
 }
 
-export interface SupportThread {
-  sessionId: string;
-  customerName: string;
-  lastMessage: string;
-  lastAt: string;
-  count: number;
-}
-
 export interface SupportMessage {
   id: number;
   sessionId: string;
@@ -124,6 +110,7 @@ export interface SupportMessage {
 export interface CartLine {
   productId: string;
   qty: number;
+  image?: string;
 }
 
 export interface Address {

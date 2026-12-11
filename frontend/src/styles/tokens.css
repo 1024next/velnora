@@ -14,6 +14,9 @@
   --haze: #f7ead7;
   --dusk: #f4e2c8;
   --scenic-mid: #f3efe8;
+  --quiet-background-gradient: linear-gradient(180deg, rgba(220, 229, 235, 0.9), rgba(220, 229, 235, 0));
+  --scenic-background-gradient: linear-gradient(180deg, var(--mist) 0%, var(--scenic-mid) 56%, var(--canvas) 82%, var(--canvas) 100%);
+  --warm-background-gradient: linear-gradient(180deg, var(--dusk) 0%, var(--scenic-mid) 56%, var(--canvas) 82%, var(--canvas) 100%);
   --glass: rgba(255, 255, 255, 0.72);
   --glass-solid: rgba(255, 255, 255, 0.78);
   --glass-clear: rgba(255, 255, 255, 0.5);
@@ -40,12 +43,6 @@
 
   --font: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei", system-ui, sans-serif;
-  --figure-hero: 96px;
-  --figure-hero-unit: 38px;
-  --figure-panel: 64px;
-  --figure-panel-unit: 26px;
-  --figure-tile: 36px;
-  --figure-tile-unit: 17px;
   --title: 34px;
   --keyword: 26px;
   --statement: 20px;
@@ -66,6 +63,7 @@
   --space-page-list: 12px;
   --space-panel: 14px;
   --space-hero: 46px;
+  --dock-bottom: max(10px, calc(env(safe-area-inset-bottom) - 12px));
   --blur: 24px;
   --toolbar: 36px;
   --button: 50px;

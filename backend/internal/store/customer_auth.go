@@ -64,25 +64,8 @@ var (
 	custSessions = map[string]memoryCustomerSession{}
 )
 
-func (s *Store) ensureCustomerSchemaAndSeed(ctx context.Context) error {
+func (s *Store) ensureCustomerSchema(ctx context.Context) error {
 	if s.db == nil {
-		custMu.Lock()
-		defer custMu.Unlock()
-		if _, ok := custUsers["13800138000"]; !ok {
-			hash, err := bcrypt.GenerateFromPassword([]byte("123456"), bcrypt.DefaultCost)
-			if err != nil {
-				return err
-			}
-			now := time.Now()
-			custUsers["13800138000"] = memoryCustomer{
-				id:           custNextID,
-				phone:        "13800138000",
-				nickname:     "林夏",
-				passwordHash: string(hash),
-				registeredAt: now,
-			}
-			custNextID++
-		}
 		return nil
 	}
 
@@ -119,24 +102,7 @@ func (s *Store) ensureCustomerSchemaAndSeed(ctx context.Context) error {
 		return err
 	}
 
-	var count int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-
-	hash, err := bcrypt.GenerateFromPassword([]byte("123456"), bcrypt.DefaultCost)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.ExecContext(
-		ctx,
-		`INSERT INTO users (phone, nickname, password_hash) VALUES (?, ?, ?)`,
-		"13800138000", "林夏", string(hash),
-	)
-	return err
+	return nil
 }
 
 func (s *Store) ensureCustomerColumns(ctx context.Context) error {
@@ -339,13 +305,13 @@ func (s *Store) LoginCustomer(phone, password string, access CustomerAccess) (st
 		phone,
 	).Scan(&user.ID, &user.Phone, &user.Nickname, &hash)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", CustomerUser{}, errors.New("手机号或密码不对")
+		return "", CustomerUser{}, ErrInvalidCredentials
 	}
 	if err != nil {
 		return "", CustomerUser{}, err
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
-		return "", CustomerUser{}, errors.New("手机号或密码不对")
+		return "", CustomerUser{}, ErrInvalidCredentials
 	}
 	if _, err := s.db.ExecContext(
 		ctx,
@@ -455,7 +421,7 @@ func (s *Store) UpdateCustomer(id int64, phone, nickname, password string) (Admi
 func (s *Store) VerifyCustomerToken(token string) (CustomerUser, error) {
 	token = strings.TrimSpace(token)
 	if token == "" {
-		return CustomerUser{}, ErrUnauthorized
+		return CustomerUser{}, ErrTokenMissing
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -485,7 +451,7 @@ func (s *Store) VerifyCustomerToken(token string) (CustomerUser, error) {
 			return user, nil
 		}
 	}
-	return CustomerUser{}, ErrUnauthorized
+	return CustomerUser{}, ErrTokenInvalid
 }
 
 func (s *Store) LogoutCustomer(token string) {

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { ElMessage } from "element-plus";
+import { ElButton, ElCard, ElForm, ElFormItem, ElInput, ElMessage, ElTabPane, ElTabs } from "element-plus";
 import { Lock, User } from "@element-plus/icons-vue";
 import { api, setToken, type AdminUser } from "../api";
 import { L, locale, toggleLocale } from "../i18n";
+import type { AdminAuthMode } from "../domain/auth";
 
 const emit = defineEmits<{ ok: [user: AdminUser] }>();
-const mode = ref<"login" | "register">("login");
+const mode = ref<AdminAuthMode>("login");
 const username = ref("admin");
 const password = ref("");
 const confirm = ref("");

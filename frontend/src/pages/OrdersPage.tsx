@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
-import { IconButton, PrimaryDock, Row, Screen } from "../components/ui";
+import { PrimaryDock, Row, Screen } from "../components/ui";
+import { StickyPageHeader } from "../components/StickyPageHeader";
 import { formatMonthDay, formatYuan } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
@@ -19,12 +20,7 @@ export function OrdersPage() {
       pcWidth="medium"
       dock={orders.length === 0 ? <PrimaryDock label={t("common.goShop")} onClick={() => navigate("/shop")} /> : undefined}
     >
-      <header className="toolbar notice-toolbar">
-        <div className="notice-toolbar-left">
-          <IconButton name="back" label={t("common.back")} onClick={() => navigate("/account")} />
-          <h1 className="notice-title">{t("orders.title")}</h1>
-        </div>
-      </header>
+      <StickyPageHeader title={t("orders.title")} onBack={() => navigate("/account")} backLabel={t("common.back")} tone="quiet" />
       {orders.length === 0 ? (
         <p className="note">{t("orders.emptyDesc")}</p>
       ) : (
@@ -67,10 +63,7 @@ export function OrderDetailPage() {
   if (!order) {
     return (
       <Screen tone="quiet" variant="list" pcWidth="medium" dock={<PrimaryDock label={L("返回首页", "Back to Home", "Về trang chủ")} onClick={() => navigate("/")} />}>
-        <header className="toolbar">
-          <IconButton name="back" label={t("common.back")} onClick={goBack} />
-        </header>
-        <h1 className="large-title">{L("没有这单", "Order Not Found", "Không tìm thấy đơn")}</h1>
+        <StickyPageHeader title={L("没有这单", "Order Not Found", "Không tìm thấy đơn")} onBack={goBack} backLabel={t("common.back")} tone="quiet" />
         <p className="note">{L("它不在这台设备上。", "This order is not on this device.", "Đơn hàng không có trên thiết bị này.")}</p>
       </Screen>
     );
@@ -119,13 +112,8 @@ export function OrderDetailPage() {
         )
       }
     >
-      <header className="toolbar notice-toolbar">
-        <div className="notice-toolbar-left">
-          <IconButton name="back" label={t("common.back")} onClick={goBack} />
-          <h1 className="notice-title">{t("orders.detailTitle")}</h1>
-        </div>
-      </header>
-      <div className="stack">
+      <StickyPageHeader title={t("orders.detailTitle")} onBack={goBack} backLabel={t("common.back")} tone="scenic" className="order-detail-header" />
+      <div className="stack order-detail-stack">
         <section className="glass clear panel-hero">
           <div className="panel-head">
             <strong>{L("流转进度", "Order Progress", "Tiến độ đơn hàng")}</strong>
@@ -169,7 +157,7 @@ export function OrderDetailPage() {
             );
           })}
         </div>
-        <div className="glass panel-list">
+        <div className="glass panel-list order-detail-meta">
           <Row title={L("订单号", "Order ID", "Mã đơn")} value={`${order.id} · ${formatMonthDay(order.createdAt)}`} />
           <Row title={L("实付金额", "Total Paid", "Tổng thanh toán")} value={formatYuan(order.total)} />
           <Row title={t("checkout.recipient")} value={order.contact.name} />
@@ -178,7 +166,7 @@ export function OrderDetailPage() {
           {order.contact.note ? <Row title={t("checkout.note")} value={order.contact.note} /> : null}
         </div>
         {receiptError ? <p className="form-error">{receiptError}</p> : null}
-        <button type="button" className="text-btn" onClick={reorder}>
+        <button type="button" className="text-btn order-reorder-btn" onClick={reorder}>
           {t("orders.reorder")}
           <Icon name="chevron" size={13} className="chevron" />
         </button>

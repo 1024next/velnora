@@ -71,11 +71,12 @@ type ReviewEligibilityResponse struct {
 }
 
 type CatalogResponse struct {
-	Shop     store.Shop      `json:"shop"`
-	Week     store.Week      `json:"week"`
 	Products []store.Product `json:"products"`
-	Total    int             `json:"total"`
-	Page     int             `json:"page"`
-	PageSize int             `json:"pageSize"`
-	HasMore  bool            `json:"hasMore"`
+}
+
+type ErrorResponse struct {
+	Status  int    `json:"status"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Error   string `json:"error"`
 }

@@ -1,18 +1,19 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { accountApi, ApiError, catalogApi, customerAuthApi, orderApi } from "../api";
-import { seedCatalog } from "../lib/seed";
 import type { Locale } from "../lib/i18n";
-import type { Address, CartLine, Catalog, Contact, CustomerUser, Notice, Order, Product } from "../types/shop";
+import type { Address, CartLine, Catalog, CatalogProductsResponse, Contact, CustomerUser, Notice, Order, Product } from "../types/shop";
 
 declare global {
   interface Window {
-    __velnoraCatalogPrefetch?: { locale: string; promise: Promise<Catalog | null> };
+    __velnoraCatalogPrefetch?: { locale: string; promise: Promise<CatalogProductsResponse | null> };
   }
 }
 
 interface ShopState {
   catalog: Catalog;
+  catalogPage: number;
+  catalogHasMore: boolean;
   catalogLoadingMore: boolean;
   cart: CartLine[];
   orders: Order[];
@@ -69,10 +70,17 @@ function applyHtmlLang(locale: Locale) {
 const initialLocale = readInitialLocale();
 applyHtmlLang(initialLocale);
 
+const emptyCatalog: Catalog = {
+  shop: { name: "", place: "", address: "", hours: "", shipNote: "" },
+  products: [],
+};
+
 export const useShopStore = create<ShopState>()(
   persist(
     (set, get) => ({
-      catalog: seedCatalog,
+      catalog: emptyCatalog,
+      catalogPage: 1,
+      catalogHasMore: false,
       catalogLoadingMore: false,
       cart: [],
       orders: [],
@@ -101,19 +109,25 @@ export const useShopStore = create<ShopState>()(
           let data = prefetch?.locale === locale ? await prefetch.promise : null;
           if (prefetch?.locale === locale) window.__velnoraCatalogPrefetch = undefined;
           if (!data) data = await catalogApi.catalog(locale);
-          if (data.shop && Array.isArray(data.products)) {
-            set({ catalog: data });
+          if (Array.isArray(data.products)) {
+            set((state) => ({
+              catalog: { ...state.catalog, products: data.products },
+              catalogPage: 1,
+              catalogHasMore: data.products.length === 24,
+            }));
           }
+          const shop = await catalogApi.shop(locale).catch(() => null);
+          if (shop) set((state) => ({ catalog: { ...state.catalog, shop } }));
         } catch {
-          /* keep fallback catalog offline */
+          set((state) => ({ catalog: { ...state.catalog, products: [] } }));
         }
       },
 
       loadMoreProducts: async () => {
-        const { catalog, catalogLoadingMore, locale } = get();
-        if (catalogLoadingMore || catalog.hasMore === false) return;
-        const nextPage = (catalog.page ?? 1) + 1;
-        const pageSize = catalog.pageSize ?? 24;
+        const { catalogLoadingMore, catalogPage, catalogHasMore, locale } = get();
+        if (catalogLoadingMore || !catalogHasMore) return;
+        const nextPage = catalogPage + 1;
+        const pageSize = 24;
         set({ catalogLoadingMore: true });
         try {
           const data = await catalogApi.products({ page: nextPage, pageSize }, locale);
@@ -128,14 +142,9 @@ export const useShopStore = create<ShopState>()(
               }
             }
             return {
-              catalog: {
-                ...state.catalog,
-                products: merged,
-                total: data.total,
-                page: data.page,
-                pageSize: data.pageSize,
-                hasMore: data.hasMore,
-              },
+              catalog: { ...state.catalog, products: merged },
+              catalogPage: data.page ?? nextPage,
+              catalogHasMore: data.hasMore,
             };
           });
         } catch {
@@ -200,8 +209,8 @@ export const useShopStore = create<ShopState>()(
           const user = await customerAuthApi.me(token);
           set({ user });
         } catch (error) {
-          if (error instanceof ApiError && error.status === 401) {
-            set({ token: "", user: null });
+          if (error instanceof ApiError && error.code === "TOKEN_INVALID") {
+            set({ token: "", user: null, orders: [], cart: [], favorites: [], address: null, addresses: [], notices: [] });
           }
           /* keep cached session offline */
         }
@@ -248,10 +257,12 @@ export const useShopStore = create<ShopState>()(
           const nextQty = (existing?.qty ?? 0) + 1;
           if (nextQty > product.stock) return state;
           if (!existing) {
-            return { cart: [...state.cart, { productId, qty: 1 }] };
+            return { cart: [...state.cart, { productId, qty: 1, image: product.image }] };
           }
           return {
-            cart: state.cart.map((line) => (line.productId === productId ? { ...line, qty: nextQty } : line)),
+            cart: state.cart.map((line) =>
+              line.productId === productId ? { ...line, qty: nextQty, image: line.image ?? product.image } : line,
+            ),
           };
         });
         void pushCart(get);
@@ -355,8 +366,31 @@ export const useShopStore = create<ShopState>()(
     }),
     {
       name: "velnora-shop-store",
+      version: 2,
+      migrate: (persistedState) => {
+        const saved = persistedState as Partial<Pick<ShopState, "locale">>;
+        try {
+          localStorage.removeItem("velnora-support-sid");
+        } catch {
+          /* Ignore unavailable browser storage. */
+        }
+        return {
+          catalogPage: 1,
+          catalogHasMore: false,
+          cart: [],
+          orders: [],
+          favorites: [],
+          address: null,
+          addresses: [],
+          token: "",
+          user: null,
+          notices: [],
+          locale: saved.locale ?? initialLocale,
+        };
+      },
       partialize: (state) => ({
-        catalog: state.catalog,
+        catalogPage: state.catalogPage,
+        catalogHasMore: state.catalogHasMore,
         cart: state.cart,
         orders: state.orders,
         favorites: state.favorites,
@@ -420,5 +454,9 @@ function mergeCart(local: CartLine[], remote: CartLine[]): CartLine[] {
   for (const line of [...remote, ...local]) {
     qty.set(line.productId, Math.max(qty.get(line.productId) ?? 0, line.qty));
   }
-  return [...qty.entries()].map(([productId, count]) => ({ productId, qty: count }));
+  return [...qty.entries()].map(([productId, count]) => ({
+    productId,
+    qty: count,
+    image: [...local, ...remote].find((line) => line.productId === productId)?.image,
+  }));
 }

@@ -2,17 +2,11 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { Screen, Sheet, TabBar } from "../components/ui";
+import { StickyPageHeader } from "../components/StickyPageHeader";
 import { formatYuan, iconFor } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
-import type { Category } from "../types/shop";
-
-const emptyCategoryLinks: Array<{ id: Category; icon: string }> = [
-  { id: "scent", icon: "incense" },
-  { id: "tea", icon: "vessel" },
-  { id: "tableware", icon: "shelf" },
-  { id: "textile", icon: "home" },
-];
+import { categoryNavigation as emptyCategoryLinks } from "../lib/categories";
 
 export function CartPage() {
   const navigate = useNavigate();
@@ -23,6 +17,11 @@ export function CartPage() {
   const addToCart = useShopStore((state) => state.addToCart);
   const [editing, setEditing] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  function goBack() {
+    if (window.history.length > 1) navigate(-1);
+    else navigate("/shop");
+  }
 
   // Drop selection for items removed from cart; default is unselected.
   useEffect(() => {
@@ -111,13 +110,15 @@ export function CartPage() {
         </>
       }
     >
+      <StickyPageHeader title={t("cart.title")} onBack={goBack} backLabel={t("common.back")} tone="scenic" />
       <div className={lines.length > 0 ? "stack cart-stack" : "cart-empty-layout"}>
         {lines.length > 0 ? (
           <div className="glass panel-list cart-list">
             {lines.map((line) => {
               const checked = selectedSet.has(line.productId);
+              const image = line.product?.image || line.image;
               return (
-                <div key={line.productId} className="cart-item-row">
+                <div key={line.productId} className={`cart-item-row${line.product ? "" : " unavailable"}`}>
                   <button
                     type="button"
                     className={`cart-check pressable${checked ? " checked" : ""}`}
@@ -145,8 +146,11 @@ export function CartPage() {
                       else setEditing(line.productId);
                     }}
                   >
-                    {line.product?.image ? (
-                      <img className="row-thumb" src={line.product.image} alt={productText(line.product, "name")} loading="lazy" />
+                    {image ? (
+                      <span className="cart-item-image">
+                        <img className="row-thumb" src={image} alt={line.product ? productText(line.product, "name") : ""} loading="lazy" />
+                        {!line.product ? <span className="cart-item-image-overlay" aria-hidden="true" /> : null}
+                      </span>
                     ) : (
                       <span className="row-icon">
                         <Icon name="bag" size={18} />

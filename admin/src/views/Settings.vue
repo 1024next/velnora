@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
-import { ElMessage } from "element-plus";
+import { ElButton, ElCard, ElMessage } from "element-plus";
 import { api } from "../api";
 import { L } from "../i18n";
 

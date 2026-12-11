@@ -5,8 +5,7 @@ import { VelnoraMark } from "../components/Logo";
 import { IconButton, LoadingMark, Screen } from "../components/ui";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
-
-type AuthMode = "login" | "register";
+import type { AuthLocationState, AuthMode } from "../types/auth";
 
 export function AuthPage() {
   const navigate = useNavigate();
@@ -15,8 +14,9 @@ export function AuthPage() {
   const login = useShopStore((state) => state.login);
   const register = useShopStore((state) => state.register);
 
-  const initialMode = (location.state as { mode?: AuthMode; from?: string } | null)?.mode ?? "login";
-  const from = (location.state as { from?: string } | null)?.from ?? "/account";
+  const locationState = location.state as AuthLocationState | null;
+  const initialMode = locationState?.mode ?? "login";
+  const from = locationState?.from ?? "/account";
 
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [phone, setPhone] = useState("");
@@ -29,13 +29,6 @@ export function AuthPage() {
 
   function switchMode(next: AuthMode) {
     setMode(next);
-    setError("");
-  }
-
-  function fillDemo() {
-    setMode("login");
-    setPhone("13800138000");
-    setPassword("123456");
     setError("");
   }
 
@@ -202,11 +195,6 @@ export function AuthPage() {
       </form>
 
       <div className="auth-footer">
-        {mode === "login" ? (
-          <button type="button" className="auth-demo-btn pressable" onClick={fillDemo}>
-            {t("auth.demoFill")}
-          </button>
-        ) : null}
         <p className="auth-switch-hint">
           {mode === "login" ? t("auth.noAccount") : t("auth.hasAccount")}
           <button type="button" onClick={() => switchMode(mode === "login" ? "register" : "login")}>

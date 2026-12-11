@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { ElMessage } from "element-plus";
+import { ElButton, ElCard, ElMessage } from "element-plus";
 import { api, type Order, type Product } from "../api";
 import { L, statusText } from "../i18n";
 

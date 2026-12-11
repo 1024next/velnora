@@ -9,30 +9,18 @@ import { rememberProducts } from "../lib/productCache";
 import { soldCount } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { resolveSiteOrigin, usePageSeo } from "../lib/seo";
+import { categoryIds } from "../lib/categories";
+import {
+  isShopCategory,
+  selectedShopSorts,
+  shopSortOptions,
+  shopViewCache,
+  toggleShopSort,
+  type ShopSortKey,
+  type ShopViewMode,
+} from "../lib/shopView";
 import { useShopStore } from "../stores/useShopStore";
 import type { Category, Product } from "../types/shop";
-
-const groups: Category[] = [
-  "scent",
-  "tea",
-  "tableware",
-  "textile",
-];
-
-type SortKey = "default" | "price-asc" | "price-desc" | "sales-desc" | "rating-desc";
-type ViewMode = "grid" | "list";
-
-type ShopViewCache = {
-  shown: Product[];
-  total: number;
-  page: number;
-  hasMore: boolean;
-  query: string;
-  sort: string;
-  view: ViewMode;
-};
-
-const shopViewCache = new Map<string, ShopViewCache>();
 
 export function ShopPage() {
   const navigate = useNavigate();
@@ -45,35 +33,29 @@ export function ShopPage() {
   const restoreCachedView = navigationType === "POP" && Boolean(cachedView?.shown.length);
   const [query, setQuery] = useState(() => restoreCachedView ? cachedView?.query ?? "" : "");
   const [sort, setSort] = useState<string>(() => restoreCachedView ? cachedView?.sort ?? "default" : "default");
-  const [view, setView] = useState<ViewMode>(() => restoreCachedView ? cachedView?.view ?? "grid" : "grid");
+  const [view, setView] = useState<ShopViewMode>(() => restoreCachedView ? cachedView?.view ?? "grid" : "grid");
   const [shown, setShown] = useState<Product[]>(() => {
     if (restoreCachedView) return cachedView?.shown ?? [];
-    if ((category && groups.includes(category as Category) ? category : "all") !== "all") return [];
+    if (isShopCategory(category)) return [];
     return products;
   });
   const [total, setTotal] = useState(() => restoreCachedView ? cachedView?.total ?? 0 : products.length);
-  const [categoryLoading, setCategoryLoading] = useState(() => !restoreCachedView && Boolean(category && groups.includes(category as Category)));
+  const [categoryLoading, setCategoryLoading] = useState(() => !restoreCachedView && isShopCategory(category));
   const [page, setPage] = useState(() => restoreCachedView ? cachedView?.page ?? 1 : 1);
   const [hasMore, setHasMore] = useState(() => restoreCachedView ? cachedView?.hasMore ?? false : false);
   const [loadingPage, setLoadingPage] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [draftSort, setDraftSort] = useState(sort);
-  const selectedSorts = sort.split(",").filter((key): key is SortKey => key !== "" && ["price-asc", "price-desc", "sales-desc", "rating-desc"].includes(key));
-  const draftSorts = draftSort.split(",").filter((key): key is SortKey => key !== "" && ["price-asc", "price-desc", "sales-desc", "rating-desc"].includes(key));
-  function toggleSort(key: SortKey) {
-    const current = draftSorts;
-    if (key === "default") { setDraftSort("default"); return; }
-    const withoutPrice = current.filter((item) => !(key.startsWith("price-") && item.startsWith("price-")));
-    const next = withoutPrice.includes(key) ? withoutPrice.filter((item) => item !== key) : [...withoutPrice, key];
-    setDraftSort(next.length ? next.join(",") : "default");
-  }
+  const selectedSorts = selectedShopSorts(sort);
+  const draftSorts = selectedShopSorts(draftSort);
+  function toggleSort(key: ShopSortKey) { setDraftSort(toggleShopSort(draftSort, key)); }
   const inputRef = useRef<HTMLInputElement>(null);
   const [headerStuck, setHeaderStuck] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const needle = query.trim();
 
   const activeCategory: "all" | Category =
-    category && groups.includes(category as Category) ? (category as Category) : "all";
+    isShopCategory(category) ? category : "all";
 
   const shopSeo = useMemo(() => {
     const shopName = shop.name || "Velnora";
@@ -258,7 +240,7 @@ export function ShopPage() {
             {t("common.all")}
           </button>
           <div className="shop-cat-scroll">
-            {groups.map((group) => (
+            {categoryIds.map((group) => (
               <button
                 key={group}
                 type="button"
@@ -302,7 +284,7 @@ export function ShopPage() {
       </header>
 
       {sortOpen ? <Sheet title={L("筛选排序", "Filter & sort", "Lọc và sắp xếp")} onClose={() => setSortOpen(false)}>
-        <div className="sort-sheet-options"><button type="button" className={draftSort === "default" ? "sort-option active" : "sort-option"} onClick={() => toggleSort("default")}>{t("shop.sortDefault")}</button>{(["price-asc", "price-desc", "sales-desc", "rating-desc"] as SortKey[]).map((key) => (
+        <div className="sort-sheet-options"><button type="button" className={draftSort === "default" ? "sort-option active" : "sort-option"} onClick={() => toggleSort("default")}>{t("shop.sortDefault")}</button>{shopSortOptions.map((key) => (
           <button key={key} type="button" role="checkbox" aria-checked={draftSorts.includes(key)} className={draftSorts.includes(key) ? "sort-option active" : "sort-option"} onClick={() => toggleSort(key)}>
             <span className="sort-check">{draftSorts.includes(key) ? "✓" : ""}</span> {key === "price-asc" ? t("shop.sortPriceAsc") : key === "price-desc" ? t("shop.sortPriceDesc") : key === "sales-desc" ? t("shop.sortSales") : t("shop.sortRating")}
           </button>

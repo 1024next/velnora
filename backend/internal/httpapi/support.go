@@ -16,7 +16,7 @@ func (s *Server) supportMessages(w http.ResponseWriter, r *http.Request) {
 	sid, _ := s.supportSession(r, r.URL.Query().Get("sessionId"))
 	list, err := s.store.SupportMessages(sid)
 	if err != nil {
-		writeStoreError(w, err)
+		writeStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, list)
@@ -25,22 +25,22 @@ func (s *Server) supportMessages(w http.ResponseWriter, r *http.Request) {
 func (s *Server) postSupportMessage(w http.ResponseWriter, r *http.Request) {
 	var body SupportMessageRequest
 	if err := decode(w, r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "请求内容格式不对")
+		writeError(w, r, http.StatusBadRequest, "请求内容格式不对")
 		return
 	}
 	sid, name := s.supportSession(r, body.SessionID)
 	msg, err := s.store.AddSupportMessage(sid, name, "user", body.Content)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, r, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, msg)
 }
 
-func (s *Server) adminSupportThreads(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) adminSupportThreads(w http.ResponseWriter, r *http.Request) {
 	threads, err := s.store.SupportThreads()
 	if err != nil {
-		writeStoreError(w, err)
+		writeStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, threads)
@@ -49,7 +49,7 @@ func (s *Server) adminSupportThreads(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) adminSupportMessages(w http.ResponseWriter, r *http.Request) {
 	list, err := s.store.SupportMessages(r.PathValue("sessionId"))
 	if err != nil {
-		writeStoreError(w, err)
+		writeStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, list)
@@ -58,12 +58,12 @@ func (s *Server) adminSupportMessages(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminReplySupport(w http.ResponseWriter, r *http.Request) {
 	var body SupportReplyRequest
 	if err := decode(w, r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "请求内容格式不对")
+		writeError(w, r, http.StatusBadRequest, "请求内容格式不对")
 		return
 	}
 	msg, err := s.store.AddSupportMessage(r.PathValue("sessionId"), "Velnora 客服", "agent", body.Content)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, r, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, msg)

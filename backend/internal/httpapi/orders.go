@@ -10,17 +10,17 @@ import (
 func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 	var body CreateOrderRequest
 	if err := decode(w, r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "请把订单填完整")
+		writeError(w, r, http.StatusBadRequest, "请把订单填完整")
 		return
 	}
 	user, ok := s.customerFromRequest(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "请先登录再下单")
+		writeTokenError(w, r)
 		return
 	}
 	order, err := s.store.CreateOrder(body.Items, body.Contact, user.ID)
 	if err != nil {
-		writeStoreError(w, err)
+		writeStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, order)
@@ -29,7 +29,7 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 func (s *Server) myOrders(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.customerFromRequest(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "请先登录")
+		writeTokenError(w, r)
 		return
 	}
 	writeJSON(w, http.StatusOK, s.store.OrdersOfUser(user.ID))
@@ -38,16 +38,16 @@ func (s *Server) myOrders(w http.ResponseWriter, r *http.Request) {
 func (s *Server) order(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.customerFromRequest(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "请先登录")
+		writeTokenError(w, r)
 		return
 	}
 	order, err := s.store.Order(r.PathValue("id"))
 	if err != nil {
-		writeStoreError(w, err)
+		writeStoreError(w, r, err)
 		return
 	}
 	if order.UserID != user.ID {
-		writeError(w, http.StatusNotFound, "没有这单")
+		writeError(w, r, http.StatusNotFound, "没有这单")
 		return
 	}
 	writeJSON(w, http.StatusOK, order)
@@ -56,16 +56,16 @@ func (s *Server) order(w http.ResponseWriter, r *http.Request) {
 func (s *Server) confirmOrder(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.customerFromRequest(r)
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "请先登录")
+		writeTokenError(w, r)
 		return
 	}
 	order, err := s.store.ConfirmReceipt(r.PathValue("id"), user.ID)
 	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "没有这单")
+		writeError(w, r, http.StatusNotFound, "没有这单")
 		return
 	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, r, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, order)

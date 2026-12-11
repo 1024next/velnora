@@ -16,11 +16,11 @@ type sitemapURLSet struct {
 }
 
 type sitemapURL struct {
-	Loc        string         `xml:"loc"`
-	LastMod    string         `xml:"lastmod,omitempty"`
-	ChangeFreq string         `xml:"changefreq,omitempty"`
-	Priority   string         `xml:"priority,omitempty"`
-	Image      *sitemapImage  `xml:"image:image,omitempty"`
+	Loc        string        `xml:"loc"`
+	LastMod    string        `xml:"lastmod,omitempty"`
+	ChangeFreq string        `xml:"changefreq,omitempty"`
+	Priority   string        `xml:"priority,omitempty"`
+	Image      *sitemapImage `xml:"image:image,omitempty"`
 }
 
 type sitemapImage struct {
@@ -125,7 +125,7 @@ func (s *Server) sitemapXML(w http.ResponseWriter, r *http.Request) {
 
 	out, err := xml.MarshalIndent(doc, "", "  ")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to build sitemap")
+		writeError(w, r, http.StatusInternalServerError, "failed to build sitemap")
 		return
 	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")

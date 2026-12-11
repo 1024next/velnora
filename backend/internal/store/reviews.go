@@ -24,27 +24,6 @@ var (
 	reviewNextID = int64(100)
 )
 
-func defaultReviewsFor(productID string) []Review {
-	return []Review{
-		{
-			ID:        1,
-			ProductID: productID,
-			Author:    "林夏",
-			Rating:    5,
-			Content:   "包装很用心，实物比图片更有质感，味道清淡不冲鼻，放在书房刚刚好。",
-			CreatedAt: "2026-12-06",
-		},
-		{
-			ID:        2,
-			ProductID: productID,
-			Author:    "周予安",
-			Rating:    5,
-			Content:   "发货很快，第二天就收到了，细节做工很扎实，准备再回购一件送朋友。",
-			CreatedAt: "2026-12-03",
-		},
-	}
-}
-
 func (s *Store) ensureReviewSchema(ctx context.Context) error {
 	if s.db == nil {
 		return nil
@@ -71,7 +50,7 @@ func (s *Store) Reviews(productID string) ([]Review, error) {
 		reviewMu.RLock()
 		custom := append([]Review(nil), memReviews[productID]...)
 		reviewMu.RUnlock()
-		return append(custom, defaultReviewsFor(productID)...), nil
+		return custom, nil
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -95,7 +74,7 @@ func (s *Store) Reviews(productID string) ([]Review, error) {
 		}
 		out = append(out, r)
 	}
-	return append(out, defaultReviewsFor(productID)...), nil
+	return out, nil
 }
 
 func (s *Store) AddReview(productID, author string, rating int, content string) (Review, error) {

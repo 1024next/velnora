@@ -23,12 +23,12 @@ func (s *Server) adminOrders(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) adminOrderStatus(w http.ResponseWriter, r *http.Request) {
 	var body UpdateOrderStatusRequest
 	if err := decode(w, r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "请填写状态")
+		writeError(w, r, http.StatusBadRequest, "请填写状态")
 		return
 	}
 	order, err := s.store.UpdateStatus(r.PathValue("id"), body.Status)
 	if err != nil {
-		writeStoreError(w, err)
+		writeStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, order)
@@ -37,12 +37,12 @@ func (s *Server) adminOrderStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminCreateProduct(w http.ResponseWriter, r *http.Request) {
 	var product store.Product
 	if err := decode(w, r, &product); err != nil {
-		writeError(w, http.StatusBadRequest, "请把商品填完整")
+		writeError(w, r, http.StatusBadRequest, "请把商品填完整")
 		return
 	}
 	saved, err := s.store.SaveProduct(product.ID, product, true)
 	if err != nil {
-		writeStoreError(w, err)
+		writeStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, saved)
@@ -51,12 +51,12 @@ func (s *Server) adminCreateProduct(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 	var product store.Product
 	if err := decode(w, r, &product); err != nil {
-		writeError(w, http.StatusBadRequest, "请把商品填完整")
+		writeError(w, r, http.StatusBadRequest, "请把商品填完整")
 		return
 	}
 	saved, err := s.store.SaveProduct(r.PathValue("id"), product, false)
 	if err != nil {
-		writeStoreError(w, err)
+		writeStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, saved)
@@ -64,7 +64,7 @@ func (s *Server) adminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) adminDeleteProduct(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.DeleteProduct(r.PathValue("id")); err != nil {
-		writeStoreError(w, err)
+		writeStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, OkResponse{OK: true})
@@ -73,12 +73,12 @@ func (s *Server) adminDeleteProduct(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminUpdateShop(w http.ResponseWriter, r *http.Request) {
 	var shop store.Shop
 	if err := decode(w, r, &shop); err != nil {
-		writeError(w, http.StatusBadRequest, "请把店铺信息填完整")
+		writeError(w, r, http.StatusBadRequest, "请把店铺信息填完整")
 		return
 	}
 	saved, err := s.store.UpdateShop(shop)
 	if err != nil {
-		writeStoreError(w, err)
+		writeStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, saved)
@@ -88,10 +88,10 @@ func (s *Server) adminUsers(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.store.ListAdmins())
 }
 
-func (s *Server) adminCustomers(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) adminCustomers(w http.ResponseWriter, r *http.Request) {
 	list, err := s.store.ListCustomers()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "加载客户失败")
+		writeError(w, r, http.StatusInternalServerError, "加载客户失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, list)
@@ -100,21 +100,21 @@ func (s *Server) adminCustomers(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) adminUpdateCustomer(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, "没有找到")
+		writeError(w, r, http.StatusNotFound, "没有找到")
 		return
 	}
 	var body UpdateCustomerRequest
 	if err := decode(w, r, &body); err != nil {
-		writeError(w, http.StatusBadRequest, "请把客户信息填完整")
+		writeError(w, r, http.StatusBadRequest, "请把客户信息填完整")
 		return
 	}
 	saved, err := s.store.UpdateCustomer(id, body.Phone, body.Nickname, body.Password)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeStoreError(w, err)
+			writeStoreError(w, r, err)
 			return
 		}
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, r, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, saved)

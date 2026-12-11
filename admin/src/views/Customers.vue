@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { ElButton, ElCard, ElInput, ElMessage, ElTable, ElTableColumn } from "element-plus";
 import { Search } from "@element-plus/icons-vue";
 import { api, type CustomerAccount, type CustomerActivity } from "../api";
 import { L } from "../i18n";
@@ -76,6 +76,14 @@ function openEdit(row: CustomerAccount) {
   });
 }
 
+function customerPlace(row: unknown) {
+  return place(row as CustomerAccount);
+}
+
+function editCustomerRow(row: unknown) {
+  openEdit(row as CustomerAccount);
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -146,7 +154,7 @@ onMounted(load);
         <template #default="{ row }">
           <div class="customer-ip">
             <span>{{ show(row.ip) }}</span>
-            <span v-if="place(row)" class="customer-ip-place">{{ place(row) }}</span>
+            <span v-if="customerPlace(row)" class="customer-ip-place">{{ customerPlace(row) }}</span>
           </div>
         </template>
       </el-table-column>
@@ -158,7 +166,7 @@ onMounted(load);
       </el-table-column>
       <el-table-column :label="L('操作', 'Action')" width="90" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click.stop="openEdit(row)">{{ L("编辑", "Edit") }}</el-button>
+          <el-button link type="primary" @click.stop="editCustomerRow(row)">{{ L("编辑", "Edit") }}</el-button>
         </template>
       </el-table-column>
     </el-table>

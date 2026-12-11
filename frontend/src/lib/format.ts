@@ -14,11 +14,6 @@ export function soldCount(productId: string) {
   return 120 + (hash % 860);
 }
 
-export function weekdayIndex(date = new Date()) {
-  const day = date.getDay();
-  return day === 0 ? 6 : day - 1;
-}
-
 export function formatMonthDay(iso: string, locale?: Locale) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
@@ -45,9 +40,3 @@ export const statusLabel: Record<OrderStatus, string> = {
   shipped: "已发出",
   done: "已完成",
 };
-
-export function statusSentence(status: OrderStatus) {
-  if (status === "shipped") return "已经在路上";
-  if (status === "done") return "已经送到";
-  return "已经收下，明日寄出";
-}

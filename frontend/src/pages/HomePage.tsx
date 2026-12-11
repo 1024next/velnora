@@ -10,20 +10,7 @@ import { resolveAbsoluteUrl, resolveSiteOrigin, usePageSeo } from "../lib/seo";
 import { rememberProducts } from "../lib/productCache";
 import { useShopStore } from "../stores/useShopStore";
 import type { Category, Product } from "../types/shop";
-
-const actions: Array<{ id: Category; icon: string }> = [
-  { id: "scent", icon: "incense" },
-  { id: "tea", icon: "vessel" },
-  { id: "tableware", icon: "shelf" },
-  { id: "textile", icon: "home" },
-];
-
-const categoryCardLines: Record<Category, Record<"zh" | "en" | "vi", [string, string]>> = {
-  scent: { zh: ["香品", "艾草"], en: ["Incense", "Moxa"], vi: ["Hương liệu", "ngải cứu"] },
-  tea: { zh: ["茶叶", "饮品"], en: ["Tea", "Drinks"], vi: ["Trà", "đồ uống"] },
-  tableware: { zh: ["茶器", "香具"], en: ["Tea Ware", "Incense"], vi: ["Đồ trà", "Đồ hương"] },
-  textile: { zh: ["家居", "布艺"], en: ["Home", "Textiles"], vi: ["Vải vóc", "gia dụng"] },
-};
+import { categoryNavigation, homeCategoryLines } from "../lib/categories";
 
 let savedHomeVisibleCount = 12;
 
@@ -32,6 +19,7 @@ export function HomePage() {
   const { locale, setLocale, t, L, formatPrice, count, catLabel, productText } = useI18n();
   const catalog = useShopStore((state) => state.catalog);
   const loadMoreProducts = useShopStore((state) => state.loadMoreProducts);
+  const catalogHasMore = useShopStore((state) => state.catalogHasMore);
   const products = catalog.products;
   const [studioOpen, setStudioOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(savedHomeVisibleCount);
@@ -112,7 +100,7 @@ export function HomePage() {
       buckets.textile.length,
     );
     for (let i = 0; i < maxLen; i += 1) {
-      for (const action of actions) {
+      for (const action of categoryNavigation) {
         const item = buckets[action.id][i];
         if (item) result.push(item);
       }
@@ -121,7 +109,7 @@ export function HomePage() {
   }, [products]);
 
   const arrivals = mixedFeed.slice(0, visibleCount);
-  const hasMore = visibleCount < mixedFeed.length || catalog.hasMore === true;
+  const hasMore = visibleCount < mixedFeed.length || catalogHasMore;
 
   useEffect(() => {
     const el = sentinelRef.current;
@@ -135,7 +123,7 @@ export function HomePage() {
               savedHomeVisibleCount = next;
               return next;
             });
-          } else if (catalog.hasMore) {
+          } else if (catalogHasMore) {
             void loadMoreProducts().then(() => {
               setVisibleCount((prev) => {
                 const next = prev + 12;
@@ -150,7 +138,7 @@ export function HomePage() {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [catalog.hasMore, hasMore, loadMoreProducts, mixedFeed.length, visibleCount]);
+  }, [catalogHasMore, hasMore, loadMoreProducts, mixedFeed.length, visibleCount]);
 
   function openSearch() {
     sessionStorage.setItem("velnora-focus-search", "1");
@@ -256,7 +244,7 @@ export function HomePage() {
         </button>
 
         <div className="actions">
-          {actions.map((action) => (
+          {categoryNavigation.map((action) => (
             <button
               key={action.id}
               type="button"
@@ -265,7 +253,7 @@ export function HomePage() {
             >
               <Icon name={action.icon} size={22} />
               <span className="action-label">
-                {categoryCardLines[action.id][locale].map((line) => <span key={line}>{line}</span>)}
+                {homeCategoryLines[action.id][locale].map((line) => <span key={line}>{line}</span>)}
               </span>
             </button>
           ))}

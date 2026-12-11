@@ -1,7 +1,18 @@
 import { createApp } from "vue";
 import { createRouter, createWebHashHistory } from "vue-router";
-import ElementPlus from "element-plus";
-import zhCn from "element-plus/es/locale/lang/zh-cn";
+import {
+  ElAside,
+  ElButton,
+  ElConfigProvider,
+  ElContainer,
+  ElHeader,
+  ElIcon,
+  ElMain,
+  ElMenu,
+  ElMenuItem,
+  ElTag,
+  ElText,
+} from "element-plus";
 import "element-plus/dist/index.css";
 import App from "./App.vue";
 import "./styles.css";
@@ -23,4 +34,10 @@ const router = createRouter({
   ],
 });
 
-createApp(App).use(router).use(ElementPlus, { locale: zhCn }).mount("#app");
+const app = createApp(App);
+const components = [
+  ElAside, ElButton, ElConfigProvider, ElContainer, ElHeader, ElIcon,
+  ElMain, ElMenu, ElMenuItem, ElTag, ElText,
+];
+for (const component of components) app.use(component);
+app.use(router).mount("#app");
