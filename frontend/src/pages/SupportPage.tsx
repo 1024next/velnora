@@ -6,6 +6,7 @@ import { StickyPageHeader } from "../components/StickyPageHeader";
 import { supportApi, type SupportMessage } from "../api";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
+import { useProductNavigation } from "../lib/productNavigation";
 import type { Product } from "../types/shop";
 import type { ChatMessage } from "../types/support";
 
@@ -26,6 +27,7 @@ function nowTime() {
 
 export function SupportPage() {
   const navigate = useNavigate();
+  const openProduct = useProductNavigation();
   const location = useLocation();
   const { locale, t, L, formatPrice, productText } = useI18n();
   const token = useShopStore((state) => state.token);
@@ -145,7 +147,7 @@ export function SupportPage() {
         <button
           type="button"
           className="glass support-product-card"
-          onClick={() => navigate(`/product/${product.id}`)}
+          onClick={() => openProduct(product.id)}
         >
           {product.image ? <img src={product.image} alt={productText(product, "name")} /> : null}
           <div className="support-product-meta">

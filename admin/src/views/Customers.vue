@@ -190,15 +190,16 @@ onMounted(load);
         <el-form-item :label="L('手机号', 'Phone')" required>
           <el-input v-model="form.phone" maxlength="20" />
         </el-form-item>
-        <el-form-item :label="L('密码', 'Password')">
+        <el-form-item :label="L('协助重置密码', 'Admin-assisted password reset')">
           <el-input
             v-model="form.password"
             type="password"
             show-password
             maxlength="64"
-            :placeholder="L('留空则不修改', 'Leave blank to keep the current password')"
+            :placeholder="L('填写新密码；留空则不修改', 'Set a new password; leave blank to keep the current one')"
           />
         </el-form-item>
+        <p class="customer-reset-note">{{ L("重置后，客户的其他登录会话将失效。短信找回将在接入短信服务后实现。", "Resetting revokes existing customer sessions. Phone-based recovery will be added with an SMS provider.") }}</p>
       </el-form>
       <el-descriptions :column="1" border>
         <el-descriptions-item :label="L('访问设备', 'Device')">{{ show(form.deviceType) }}</el-descriptions-item>

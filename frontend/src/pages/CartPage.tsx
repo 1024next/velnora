@@ -6,10 +6,12 @@ import { StickyPageHeader } from "../components/StickyPageHeader";
 import { formatYuan, iconFor } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
+import { useProductNavigation } from "../lib/productNavigation";
 import { categoryNavigation as emptyCategoryLinks } from "../lib/categories";
 
 export function CartPage() {
   const navigate = useNavigate();
+  const openProduct = useProductNavigation();
   const { t, L, unit, catLabel, productText } = useI18n();
   const cart = useShopStore((state) => state.cart);
   const catalog = useShopStore((state) => state.catalog);
@@ -142,7 +144,7 @@ export function CartPage() {
                     type="button"
                     className="cart-item-main pressable"
                     onClick={() => {
-                      if (line.product) navigate(`/product/${line.productId}`);
+                      if (line.product) openProduct(line.productId);
                       else setEditing(line.productId);
                     }}
                   >

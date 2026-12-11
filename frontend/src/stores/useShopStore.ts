@@ -5,8 +5,11 @@ import { API_ERROR_CODES } from "../api/client";
 import type { Locale } from "../lib/i18n";
 import type { Address, CartLine, Catalog, Contact, CustomerUser, Notice, Order, Product } from "../types/shop";
 
+let catalogRequestVersion = 0;
+
 interface ShopState {
   catalog: Catalog;
+  featuredProducts: Product[];
   catalogLoading: boolean;
   catalogPage: number;
   catalogHasMore: boolean;
@@ -39,6 +42,8 @@ interface ShopState {
   selectAddress: (address: Address) => void;
   placeOrder: (contact: Contact, productIds?: string[]) => Promise<Order>;
   confirmReceipt: (orderId: string) => Promise<void>;
+  cancelOrder: (orderId: string, reason: string) => Promise<void>;
+  requestReturn: (orderId: string, reason: string) => Promise<void>;
 }
 
 function readInitialLocale(): Locale {
@@ -75,6 +80,7 @@ export const useShopStore = create<ShopState>()(
   persist(
     (set, get) => ({
       catalog: emptyCatalog,
+      featuredProducts: [],
       catalogLoading: false,
       catalogPage: 1,
       catalogHasMore: false,
@@ -100,10 +106,16 @@ export const useShopStore = create<ShopState>()(
       },
 
       refreshCatalog: async () => {
-        set({ catalogLoading: true });
+        const requestVersion = ++catalogRequestVersion;
+        set({ catalogLoading: true, catalogLoadingMore: false, catalogPage: 1, catalogHasMore: false });
         try {
           const locale = get().locale;
-          const data = await catalogApi.products({ page: 1, pageSize: 24 }, locale);
+          const [data, featuredProducts, shop] = await Promise.all([
+            catalogApi.products({ page: 1, pageSize: 24, sort: "default" }, locale),
+            catalogApi.featuredProducts(locale).catch(() => null),
+            catalogApi.shop(locale).catch(() => null),
+          ]);
+          if (requestVersion !== catalogRequestVersion) return;
           if (Array.isArray(data.items)) {
             set((state) => ({
               catalog: { ...state.catalog, products: data.items },
@@ -111,23 +123,28 @@ export const useShopStore = create<ShopState>()(
               catalogHasMore: data.hasMore,
             }));
           }
-          const shop = await catalogApi.shop(locale).catch(() => null);
-          if (shop) set((state) => ({ catalog: { ...state.catalog, shop } }));
+          set((state) => ({
+            ...(Array.isArray(featuredProducts) ? { featuredProducts } : {}),
+            ...(shop ? { catalog: { ...state.catalog, shop } } : {}),
+          }));
         } catch {
+          if (requestVersion !== catalogRequestVersion) return;
           set((state) => ({ catalog: { ...state.catalog, products: [] } }));
         } finally {
-          set({ catalogLoading: false });
+          if (requestVersion === catalogRequestVersion) set({ catalogLoading: false });
         }
       },
 
       loadMoreProducts: async () => {
-        const { catalogLoadingMore, catalogPage, catalogHasMore, locale } = get();
-        if (catalogLoadingMore || !catalogHasMore) return;
+        const { catalogLoading, catalogLoadingMore, catalogPage, catalogHasMore, locale } = get();
+        if (catalogLoading || catalogLoadingMore || !catalogHasMore) return;
+        const requestVersion = catalogRequestVersion;
         const nextPage = catalogPage + 1;
         const pageSize = 24;
         set({ catalogLoadingMore: true });
         try {
           const data = await catalogApi.products({ page: nextPage, pageSize }, locale);
+          if (requestVersion !== catalogRequestVersion) return;
           if (!Array.isArray(data.items)) return;
           set((state) => {
             const seen = new Set(state.catalog.products.map((p) => p.id));
@@ -147,7 +164,7 @@ export const useShopStore = create<ShopState>()(
         } catch {
           /* ignore network errors */
         } finally {
-          set({ catalogLoadingMore: false });
+          if (requestVersion === catalogRequestVersion) set({ catalogLoadingMore: false });
         }
       },
 
@@ -281,9 +298,25 @@ export const useShopStore = create<ShopState>()(
         const token = get().token;
         if (!token) throw new Error("请先登录");
         const data = await orderApi.confirmReceipt(orderId, token);
-        set((state) => ({
-          orders: state.orders.map((order) => (order.id === orderId ? { ...order, status: data.status } : order)),
-        }));
+        set((state) => ({ orders: state.orders.map((order) => order.id === orderId ? data : order) }));
+        void get().refreshNotices();
+      },
+
+      cancelOrder: async (orderId, reason) => {
+        const token = get().token;
+        if (!token) throw new Error("请先登录");
+        const data = await orderApi.cancel(orderId, reason, token);
+        set((state) => ({ orders: state.orders.map((order) => order.id === orderId ? data : order) }));
+        void get().refreshCatalog();
+        void get().refreshNotices();
+      },
+
+      requestReturn: async (orderId, reason) => {
+        const token = get().token;
+        if (!token) throw new Error("请先登录");
+        const data = await orderApi.requestReturn(orderId, reason, token);
+        set((state) => ({ orders: state.orders.map((order) => order.id === orderId ? data : order) }));
+        void get().refreshNotices();
       },
 
       saveAddress: async (address) => {
@@ -386,8 +419,6 @@ export const useShopStore = create<ShopState>()(
         };
       },
       partialize: (state) => ({
-        catalogPage: state.catalogPage,
-        catalogHasMore: state.catalogHasMore,
         cart: state.cart,
         orders: state.orders,
         favorites: state.favorites,
@@ -397,6 +428,14 @@ export const useShopStore = create<ShopState>()(
         user: state.user,
         notices: state.notices,
         locale: state.locale,
+      }),
+      merge: (persistedState, currentState) => ({
+        ...currentState,
+        ...(persistedState as Partial<ShopState>),
+        catalogPage: 1,
+        catalogHasMore: false,
+        catalogLoading: false,
+        catalogLoadingMore: false,
       }),
     },
   ),

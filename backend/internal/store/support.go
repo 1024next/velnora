@@ -31,22 +31,6 @@ var (
 	supportNextID = int64(1)
 )
 
-func (s *Store) ensureSupportSchema(ctx context.Context) error {
-	if s.db == nil {
-		return nil
-	}
-	_, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS support_messages (
-		id BIGINT AUTO_INCREMENT PRIMARY KEY,
-		session_id VARCHAR(64) NOT NULL,
-		customer_name VARCHAR(64) NOT NULL DEFAULT '',
-		sender VARCHAR(16) NOT NULL,
-		content TEXT NOT NULL,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		INDEX idx_support_session (session_id)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
-	return err
-}
-
 func (s *Store) SupportMessages(sessionID string) ([]SupportMessage, error) {
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {

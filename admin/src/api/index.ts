@@ -42,6 +42,7 @@ export const api = {
   saveProduct: adminProductsApi.save,
   deleteProduct: adminProductsApi.remove,
   updateOrder: adminOrdersApi.updateStatus,
+  reviewReturn: adminOrdersApi.reviewReturn,
   reviews: adminReviewsApi.list,
   deleteReview: adminReviewsApi.remove,
   supportThreads: adminSupportApi.threads,

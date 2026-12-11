@@ -36,7 +36,13 @@ type CreateReviewRequest struct {
 }
 
 type UpdateOrderStatusRequest struct {
-	Status string `json:"status"`
+	Status         string `json:"status"`
+	Carrier        string `json:"carrier"`
+	TrackingNumber string `json:"trackingNumber"`
+}
+
+type OrderReasonRequest struct {
+	Reason string `json:"reason"`
 }
 
 type UpdateCustomerRequest struct {

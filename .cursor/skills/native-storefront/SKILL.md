@@ -33,3 +33,29 @@ International independent storefront (SaaS-ready) built with React 19 + TypeScri
    - PC (`>= 900px`): `Screen` renders fixed `PcNav` (`60px` height); choose `pcWidth="wide" | "medium" | "narrow"` on `<Screen>` (`1280px` / `880px` / `760px`).
 4. **Vietnamese layout safety**: Keep `white-space: nowrap` + `text-overflow: ellipsis` on compact pills/buttons, `flex-wrap: wrap` on badge rows, and `line-height >= 1.35` on headings so diacritics never clip.
 5. **Keep components modular**: Extract reusable UI blocks (galleries, lightboxes, modals) into `src/components/<domain>/` instead of growing pages past ~400 lines.
+
+## Commerce Rules
+
+- Follow `.cursor/skills/velnora-business/SKILL.md` for order, inventory, cancellation, shipment, return, notification, and account recovery behavior.
+- Do not add payment-provider calls until the project explicitly enters the payment phase. A placed order is not proof of payment.
+- Only show cancellation while an order is pending; show persisted shipment details; permit one after-sales request only after order completion.
+- Keep all new customer-facing copy trilingual and refresh order and notice state after successful actions.
+
+## State, Requests, and Navigation
+
+- `useShopStore` is the shared client state. Keep catalog pages, request flags, and request-version guards consistent; do not let an older response overwrite a newer sort, locale, or refresh result.
+- The shop uses server pagination (`page`, `pageSize`, `hasMore`). Append pages without replacing existing items, de-duplicate by product ID, and show the load-more state at the list footer. Never trigger a page request while refresh or another page request is active.
+- Featured home products use `GET /api/home/featured-products`; general catalog requests use `GET /api/products`. Keep these flows separate so homepage merchandising does not depend on catalog pagination or filtering.
+- Product details open as an overlay route. Preserve the shop page and its scroll position underneath; restore it on back. Keep the image-to-gallery transition at 350 ms and avoid rendering duplicate image layers that produce trails or flashing controls.
+- Do not preload every product detail. Use the existing product cache and fetch only when the selected product is not already available. Show the opening fallback only while a real detail request is pending.
+- The persisted Zustand slice currently includes locale, cart, favorites, address data, orders, notices, user, and auth token. Treat it as a UI cache: authenticated data must refresh from the API, logout must clear private data, and never persist passwords or reset secrets. Do not add persistence for transient loading/navigation state.
+- Use `api/client.ts` for HTTP behavior and domain files under `api/` for typed requests. Keep API errors actionable and avoid firing duplicate requests from effects and click handlers for the same state transition.
+
+## Page and UX Workflow
+
+- Home: shop profile, featured products, category entry points, search, and product cards.
+- Shop: category/search/sort/filter state, paged catalog, footer loading, and product overlay navigation.
+- Product: gallery/lightbox, stock-aware cart actions, favorite, and review eligibility/reviews.
+- Cart and checkout: revalidate product/stock from server response; order creation is authenticated and does not represent payment.
+- Account and orders: profile, saved addresses, favorites, notifications, order cancellation/receipt/after-sales actions, and support.
+- For UI changes, keep keyboard focus, safe-area spacing, loading/empty/error states, and all three locale dictionaries aligned. Do not replace API-backed commerce data with mock-only state.

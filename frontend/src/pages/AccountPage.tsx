@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 import { Icon } from "../components/Icon";
@@ -9,7 +9,11 @@ import { formatYuan, iconFor } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 import { PwaInstallRow } from "../components/PwaInstallRow";
-import { AddressMapPicker } from "../components/AddressMapPicker";
+import { useProductNavigation } from "../lib/productNavigation";
+
+const AddressMapPicker = lazy(() => import("../components/AddressMapPicker").then((module) => ({
+  default: module.AddressMapPicker,
+})));
 
 function maskPhone(phone: string) {
   if (phone.length >= 7) {
@@ -269,6 +273,7 @@ export function AccountPage() {
 
 export function FavoritesPage() {
   const navigate = useNavigate();
+  const openProduct = useProductNavigation();
   const { t, L, productText } = useI18n();
   const favorites = useShopStore((state) => state.favorites);
   const products = useShopStore((state) => state.catalog.products);
@@ -297,7 +302,7 @@ export function FavoritesPage() {
               value={formatYuan(product.price)}
               muted={product.stock <= 0}
               chevron
-              onClick={() => navigate(`/product/${product.id}`)}
+              onClick={() => openProduct(product.id)}
               animated={false}
             />
           ))}
@@ -376,7 +381,9 @@ export function AddressPage() {
         <div className="glass panel-list">
           <Field label={t("checkout.recipient")} value={name} onChange={setName} placeholder={t("checkout.recipient")} />
           <Field label={t("checkout.phone")} value={phone} onChange={setPhone} placeholder={t("auth.phonePlaceholder")} inputMode="tel" />
-          <AddressMapPicker onAddress={setPlace} />
+          <Suspense fallback={<div className="address-map-loading" role="status">{L("地图加载中…", "Loading map…", "Đang tải bản đồ…")}</div>}>
+            <AddressMapPicker onAddress={setPlace} />
+          </Suspense>
           <Field label={t("checkout.address")} value={place} onChange={setPlace} placeholder={t("checkout.address")} />
         </div>
         {error ? <p className="form-error">{error}</p> : null}

@@ -8,4 +8,8 @@ export const orderApi = {
     apiRequest<Order>("/api/orders", { method: "POST", token, body: { items, contact } }),
   confirmReceipt: (id: string, token: string) =>
     apiRequest<Order>(`/api/orders/${encodeURIComponent(id)}/confirm`, { method: "POST", token }),
+  cancel: (id: string, reason: string, token: string) =>
+    apiRequest<Order>(`/api/orders/${encodeURIComponent(id)}/cancel`, { method: "POST", token, body: { reason } }),
+  requestReturn: (id: string, reason: string, token: string) =>
+    apiRequest<Order>(`/api/orders/${encodeURIComponent(id)}/returns`, { method: "POST", token, body: { reason } }),
 };

@@ -1,5 +1,5 @@
 export type Category = "scent" | "tea" | "tableware" | "textile";
-export type OrderStatus = "pending" | "shipped" | "done";
+export type OrderStatus = "pending" | "shipped" | "done" | "cancelled";
 
 export interface Shop {
   name: string;
@@ -85,6 +85,11 @@ export interface Order {
   id: string;
   createdAt: string;
   status: OrderStatus;
+  carrier?: string;
+  trackingNumber?: string;
+  cancelReason?: string;
+  returnStatus?: "" | "requested" | "approved" | "rejected";
+  returnReason?: string;
   items: OrderItem[];
   total: number;
   contact: Contact;

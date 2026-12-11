@@ -52,3 +52,10 @@ func digits(value string) int {
 	}
 	return count
 }
+
+func sqlPlaceholders(count int) string {
+	if count <= 0 {
+		return ""
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", count), ",")
+}

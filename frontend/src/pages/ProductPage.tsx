@@ -13,9 +13,12 @@ import { rememberedProduct } from "../lib/productCache";
 import { useShopStore } from "../stores/useShopStore";
 import type { Review } from "../types/shop";
 import { productSections, type ProductSection } from "../types/product";
+import { useProductNavigation } from "../lib/productNavigation";
+import { getPageScroller, getPageScrollY } from "../lib/pageScroll";
 
-export function ProductPage() {
+export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
   const navigate = useNavigate();
+  const openProduct = useProductNavigation();
   const { id = "" } = useParams();
   const { locale, t, L, formatPrice, count, unit, catLabel, productText } = useI18n();
   const shop = useShopStore((state) => state.catalog.shop);
@@ -261,8 +264,9 @@ export function ProductPage() {
   const canAdd = Boolean(product && product.stock > inCart);
 
   useEffect(() => {
+    const scroller = getPageScroller();
     const onScroll = () => {
-      const y = window.scrollY;
+      const y = getPageScrollY(scroller);
       setScrolled(y > 120);
       const detailTop = detailRef.current?.getBoundingClientRect().top ?? Infinity;
       const reviewsTop = reviewsRef.current?.getBoundingClientRect().top ?? Infinity;
@@ -270,25 +274,30 @@ export function ProductPage() {
       else if (reviewsTop <= 110) setActiveTab("reviews");
       else setActiveTab("goods");
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
+    scroller.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => scroller.removeEventListener("scroll", onScroll);
   }, []);
 
   function scrollToSection(tab: ProductSection) {
     setActiveTab(tab);
+    const scroller = getPageScroller();
     if (tab === "goods") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scroller.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
     const target = tab === "reviews" ? reviewsRef.current : detailRef.current;
     if (target) {
-      const top = target.getBoundingClientRect().top + window.scrollY - 64;
-      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      const top = target.getBoundingClientRect().top + getPageScrollY(scroller) - 64;
+      scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     }
   }
 
   const goBack = () => {
+    if (onClose) {
+      onClose();
+      return;
+    }
     if (window.history.length > 1) navigate(-1);
     else navigate("/shop");
   };
@@ -388,7 +397,10 @@ export function ProductPage() {
         )
       }
     >
-      <header className={`pdp-topbar${scrolled ? " scrolled" : ""}`}>
+      <header
+        className={`pdp-topbar${scrolled ? " scrolled" : ""}`}
+        style={{ viewTransitionName: "product-hero-controls" }}
+      >
         <button type="button" className="pdp-top-btn pressable" aria-label={t("common.back")} onClick={goBack}>
           <Icon name="back" size={18} />
         </button>
@@ -515,7 +527,7 @@ export function ProductPage() {
               sub={productText(pair, "summary")}
               value={formatPrice(pair.price)}
               chevron
-              onClick={() => navigate(`/product/${pair.id}`)}
+              onClick={() => openProduct(pair.id)}
             />
           </div>
         ) : null}

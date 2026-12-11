@@ -64,74 +64,6 @@ var (
 	custSessions = map[string]memoryCustomerSession{}
 )
 
-func (s *Store) ensureCustomerSchema(ctx context.Context) error {
-	if s.db == nil {
-		return nil
-	}
-
-	_, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS users (
-		id BIGINT AUTO_INCREMENT PRIMARY KEY,
-		phone VARCHAR(32) NOT NULL UNIQUE,
-		nickname VARCHAR(64) NOT NULL,
-		password_hash VARCHAR(255) NOT NULL,
-		device_type VARCHAR(32) NOT NULL DEFAULT '',
-		ip VARCHAR(64) NOT NULL DEFAULT '',
-		ip_location VARCHAR(128) NOT NULL DEFAULT '',
-		last_login_at DATETIME NULL,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
-	if err != nil {
-		return err
-	}
-	if err := s.ensureCustomerColumns(ctx); err != nil {
-		return err
-	}
-	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS user_sessions (
-		token VARCHAR(64) PRIMARY KEY,
-		user_id BIGINT NOT NULL,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		INDEX idx_user_sessions_user (user_id)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
-	if err != nil {
-		return err
-	}
-	if err := s.ensureAccountDataSchema(ctx); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (s *Store) ensureCustomerColumns(ctx context.Context) error {
-	columns := []struct {
-		name string
-		ddl  string
-	}{
-		{"device_type", `ALTER TABLE users ADD COLUMN device_type VARCHAR(32) NOT NULL DEFAULT ''`},
-		{"ip", `ALTER TABLE users ADD COLUMN ip VARCHAR(64) NOT NULL DEFAULT ''`},
-		{"ip_location", `ALTER TABLE users ADD COLUMN ip_location VARCHAR(128) NOT NULL DEFAULT ''`},
-		{"last_login_at", `ALTER TABLE users ADD COLUMN last_login_at DATETIME NULL`},
-	}
-	for _, column := range columns {
-		var count int
-		if err := s.db.QueryRowContext(
-			ctx,
-			`SELECT COUNT(*) FROM information_schema.COLUMNS
-			 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = ?`,
-			column.name,
-		).Scan(&count); err != nil {
-			return err
-		}
-		if count > 0 {
-			continue
-		}
-		if _, err := s.db.ExecContext(ctx, column.ddl); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (s *Store) RegisterCustomer(phone, password, nickname string, access CustomerAccess) (string, CustomerUser, error) {
 	phone = strings.TrimSpace(phone)
 	nickname = strings.TrimSpace(nickname)
@@ -375,6 +307,61 @@ func (s *Store) UpdateCustomer(id int64, phone, nickname, password string) (Admi
 	}
 	s.syncMemoryProfile(id, phone, nickname)
 	return s.customerAdminByID(ctx, id)
+}
+
+func (s *Store) RevokeCustomerSessions(userID int64, exceptToken string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	if s.db == nil {
+		custMu.Lock()
+		defer custMu.Unlock()
+		for token, session := range custSessions {
+			if session.user.ID == userID && token != exceptToken {
+				delete(custSessions, token)
+			}
+		}
+		return nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT token FROM user_sessions WHERE user_id = ?`, userID)
+	if err != nil {
+		return err
+	}
+	tokens := []string{}
+	for rows.Next() {
+		var token string
+		if err := rows.Scan(&token); err != nil {
+			rows.Close()
+			return err
+		}
+		tokens = append(tokens, token)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM user_sessions WHERE user_id = ? AND token <> ?`, userID, exceptToken); err != nil {
+		return err
+	}
+	if s.redis != nil {
+		keys := make([]string, 0, len(tokens))
+		for _, token := range tokens {
+			if token != exceptToken {
+				keys = append(keys, userSessionKeyPrefix+token)
+			}
+		}
+		if len(keys) > 0 {
+			_ = s.redis.Del(ctx, keys...).Err()
+		}
+	}
+	custMu.Lock()
+	for token, session := range custSessions {
+		if session.user.ID == userID && token != exceptToken {
+			delete(custSessions, token)
+		}
+	}
+	custMu.Unlock()
+	return nil
 }
 
 func (s *Store) VerifyCustomerToken(token string) (CustomerUser, error) {

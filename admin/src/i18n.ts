@@ -248,6 +248,7 @@ export function statusText(status: string): string {
   if (status === "pending") return L("待发货", "Pending");
   if (status === "shipped") return L("已发货", "Shipped");
   if (status === "done") return L("已完成", "Completed");
+  if (status === "cancelled") return L("已取消", "Cancelled");
   return status;
 }
 

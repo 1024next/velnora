@@ -21,16 +21,18 @@ func (s *Store) Orders() []Order {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	rows, err := s.db.QueryContext(
-		ctx,
-		`SELECT id, created_at, status, total, contact_name, contact_phone, contact_address, contact_note, IFNULL(user_id, 0)
-		 FROM orders ORDER BY created_at DESC`,
+	return s.ordersFromDB(ctx, "")
+}
+
+func (s *Store) ordersFromDB(ctx context.Context, filter string, args ...any) []Order {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, created_at, status, total, contact_name, contact_phone, contact_address, contact_note, IFNULL(user_id, 0), carrier, tracking_number, cancel_reason, return_status, return_reason
+		 FROM orders `+filter+` ORDER BY created_at DESC`,
+		args...,
 	)
 	if err != nil {
 		return []Order{}
 	}
-	defer rows.Close()
-
 	out := []Order{}
 	for rows.Next() {
 		var o Order
@@ -38,14 +40,60 @@ func (s *Store) Orders() []Order {
 		if scanErr := rows.Scan(
 			&o.ID, &createdAt, &o.Status, &o.Total,
 			&o.Contact.Name, &o.Contact.Phone, &o.Contact.Address, &o.Contact.Note, &o.UserID,
+			&o.Carrier, &o.TrackingNumber, &o.CancelReason, &o.ReturnStatus, &o.ReturnReason,
 		); scanErr != nil {
 			continue
 		}
 		o.CreatedAt = createdAt.Format(time.RFC3339)
-		o.Items = s.loadOrderItems(ctx, o.ID)
 		out = append(out, o)
 	}
+	if rows.Err() != nil {
+		_ = rows.Close()
+		return []Order{}
+	}
+	if err := rows.Close(); err != nil {
+		return []Order{}
+	}
+	s.loadOrderItemsForOrders(ctx, out)
 	return out
+}
+
+func (s *Store) loadOrderItemsForOrders(ctx context.Context, orders []Order) {
+	if len(orders) == 0 {
+		return
+	}
+	const batchSize = 500
+	for start := 0; start < len(orders); start += batchSize {
+		end := min(start+batchSize, len(orders))
+		batch := orders[start:end]
+		positions := make(map[string]int, len(batch))
+		placeholders := make([]string, len(batch))
+		args := make([]any, len(batch))
+		for i := range batch {
+			positions[batch[i].ID] = i
+			placeholders[i] = "?"
+			args[i] = batch[i].ID
+			batch[i].Items = []OrderItem{}
+		}
+		rows, err := s.db.QueryContext(ctx,
+			`SELECT order_id, product_id, name, price, qty, unit FROM order_items WHERE order_id IN (`+strings.Join(placeholders, ",")+`) ORDER BY order_id, id`,
+			args...,
+		)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var orderID string
+			var item OrderItem
+			if err := rows.Scan(&orderID, &item.ProductID, &item.Name, &item.Price, &item.Qty, &item.Unit); err != nil {
+				continue
+			}
+			if index, ok := positions[orderID]; ok {
+				batch[index].Items = append(batch[index].Items, item)
+			}
+		}
+		_ = rows.Close()
+	}
 }
 
 func (s *Store) Order(id string) (Order, error) {
@@ -66,12 +114,13 @@ func (s *Store) Order(id string) (Order, error) {
 	var createdAt time.Time
 	err := s.db.QueryRowContext(
 		ctx,
-		`SELECT id, created_at, status, total, contact_name, contact_phone, contact_address, contact_note, IFNULL(user_id, 0)
+		`SELECT id, created_at, status, total, contact_name, contact_phone, contact_address, contact_note, IFNULL(user_id, 0), carrier, tracking_number, cancel_reason, return_status, return_reason
 		 FROM orders WHERE id = ?`,
 		id,
 	).Scan(
 		&o.ID, &createdAt, &o.Status, &o.Total,
 		&o.Contact.Name, &o.Contact.Phone, &o.Contact.Address, &o.Contact.Note, &o.UserID,
+		&o.Carrier, &o.TrackingNumber, &o.CancelReason, &o.ReturnStatus, &o.ReturnReason,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Order{}, ErrNotFound
@@ -104,12 +153,41 @@ func (s *Store) loadOrderItems(ctx context.Context, orderID string) []OrderItem 
 	return items
 }
 
+func normalizeOrderItems(items []ItemIn) ([]ItemIn, error) {
+	positions := make(map[string]int, len(items))
+	normalized := make([]ItemIn, 0, min(len(items), 100))
+	for _, item := range items {
+		item.ProductID = strings.TrimSpace(item.ProductID)
+		if item.ProductID == "" || item.Qty < 1 || item.Qty > 99 {
+			return nil, ErrInvalid
+		}
+		if index, exists := positions[item.ProductID]; exists {
+			qty := normalized[index].Qty + item.Qty
+			if qty > 99 {
+				return nil, ErrInvalid
+			}
+			normalized[index].Qty = qty
+			continue
+		}
+		if len(normalized) >= 100 {
+			return nil, ErrInvalid
+		}
+		positions[item.ProductID] = len(normalized)
+		normalized = append(normalized, item)
+	}
+	return normalized, nil
+}
+
 func (s *Store) CreateOrder(items []ItemIn, contact Contact, userID int64) (Order, error) {
 	if strings.TrimSpace(contact.Name) == "" || strings.TrimSpace(contact.Address) == "" || digits(contact.Phone) < 6 {
 		return Order{}, ErrInvalid
 	}
 	if len(items) == 0 {
 		return Order{}, errors.New("口袋是空的")
+	}
+	items, err := normalizeOrderItems(items)
+	if err != nil {
+		return Order{}, err
 	}
 
 	if s.db == nil {
@@ -185,37 +263,66 @@ func (s *Store) CreateOrder(items []ItemIn, contact Contact, userID int64) (Orde
 		},
 	}
 
+	productIDs := make([]any, 0, len(items))
 	for _, item := range items {
-		if item.Qty < 1 || item.Qty > 99 {
-			return Order{}, ErrInvalid
+		productIDs = append(productIDs, item.ProductID)
+	}
+	productRows, err := tx.QueryContext(ctx,
+		`SELECT id, name, price, unit, stock FROM products WHERE id IN (`+sqlPlaceholders(len(items))+`) FOR UPDATE`,
+		productIDs...,
+	)
+	if err != nil {
+		return Order{}, err
+	}
+	type lockedProduct struct {
+		name, unit   string
+		price, stock int
+	}
+	products := make(map[string]lockedProduct, len(items))
+	for productRows.Next() {
+		var id string
+		var product lockedProduct
+		if err := productRows.Scan(&id, &product.name, &product.price, &product.unit, &product.stock); err != nil {
+			_ = productRows.Close()
+			return Order{}, err
 		}
-		var name, unit string
-		var price, stock int
-		err := tx.QueryRowContext(
-			ctx,
-			`SELECT name, price, unit, stock FROM products WHERE id = ? FOR UPDATE`,
-			item.ProductID,
-		).Scan(&name, &price, &unit, &stock)
-		if errors.Is(err, sql.ErrNoRows) {
+		products[id] = product
+	}
+	if err := productRows.Err(); err != nil {
+		_ = productRows.Close()
+		return Order{}, err
+	}
+	if err := productRows.Close(); err != nil {
+		return Order{}, err
+	}
+
+	stockCases := make([]string, 0, len(items))
+	stockArgs := make([]any, 0, len(items)*2+len(items))
+	for _, item := range items {
+		product, exists := products[item.ProductID]
+		if !exists {
 			return Order{}, errors.New("有一件已经下架")
 		}
-		if err != nil {
-			return Order{}, err
-		}
-		if stock < item.Qty {
+		if product.stock < item.Qty {
 			return Order{}, ErrStock
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE products SET stock = stock - ? WHERE id = ?`, item.Qty, item.ProductID); err != nil {
-			return Order{}, err
-		}
+		stockCases = append(stockCases, "WHEN ? THEN ?")
+		stockArgs = append(stockArgs, item.ProductID, item.Qty)
 		order.Items = append(order.Items, OrderItem{
 			ProductID: item.ProductID,
-			Name:      name,
-			Price:     price,
+			Name:      product.name,
+			Price:     product.price,
 			Qty:       item.Qty,
-			Unit:      unit,
+			Unit:      product.unit,
 		})
-		order.Total += price * item.Qty
+		order.Total += product.price * item.Qty
+	}
+	stockArgs = append(stockArgs, productIDs...)
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE products SET stock = stock - CASE id `+strings.Join(stockCases, " ")+` ELSE 0 END WHERE id IN (`+sqlPlaceholders(len(items))+`)`,
+		stockArgs...,
+	); err != nil {
+		return Order{}, err
 	}
 
 	if _, err := tx.ExecContext(
@@ -228,14 +335,17 @@ func (s *Store) CreateOrder(items []ItemIn, contact Contact, userID int64) (Orde
 		return Order{}, err
 	}
 
-	for _, item := range order.Items {
-		if _, err := tx.ExecContext(
-			ctx,
-			`INSERT INTO order_items (order_id, product_id, name, price, qty, unit) VALUES (?, ?, ?, ?, ?, ?)`,
-			order.ID, item.ProductID, item.Name, item.Price, item.Qty, item.Unit,
-		); err != nil {
-			return Order{}, err
-		}
+	itemValues := make([]string, len(order.Items))
+	itemArgs := make([]any, 0, len(order.Items)*6)
+	for index, item := range order.Items {
+		itemValues[index] = "(?, ?, ?, ?, ?, ?)"
+		itemArgs = append(itemArgs, order.ID, item.ProductID, item.Name, item.Price, item.Qty, item.Unit)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO order_items (order_id, product_id, name, price, qty, unit) VALUES `+strings.Join(itemValues, ","),
+		itemArgs...,
+	); err != nil {
+		return Order{}, err
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -249,11 +359,24 @@ func (s *Store) UpdateStatus(id, status string) (Order, error) {
 	if status != "pending" && status != "shipped" && status != "done" {
 		return Order{}, ErrInvalid
 	}
+	current, err := s.Order(id)
+	if err != nil {
+		return Order{}, err
+	}
+	if current.Status == status {
+		return current, nil
+	}
+	if current.Status != "shipped" || status != "done" {
+		return Order{}, ErrOrderTransition
+	}
 	if s.db == nil {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		for i := range s.orders {
 			if s.orders[i].ID == id {
+				if s.orders[i].Status != "shipped" || status != "done" {
+					return Order{}, ErrOrderTransition
+				}
 				s.orders[i].Status = status
 				return s.orders[i], nil
 			}
@@ -263,13 +386,16 @@ func (s *Store) UpdateStatus(id, status string) (Order, error) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	res, err := s.db.ExecContext(ctx, `UPDATE orders SET status = ? WHERE id = ?`, status, id)
+	res, err := s.db.ExecContext(ctx, `UPDATE orders SET status = ? WHERE id = ? AND status = 'shipped'`, status, id)
 	if err != nil {
 		return Order{}, err
 	}
 	affected, _ := res.RowsAffected()
 	if affected == 0 {
-		return Order{}, ErrNotFound
+		if latest, readErr := s.Order(id); readErr == nil && latest.Status == status {
+			return latest, nil
+		}
+		return Order{}, ErrOrderTransition
 	}
 	return s.Order(id)
 }

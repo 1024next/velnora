@@ -92,6 +92,7 @@ export const vi: Record<MessageKey, string> = {
   "orders.status.pending": "Chờ gửi",
   "orders.status.shipped": "Đang giao",
   "orders.status.done": "Hoàn tất",
+  "orders.status.cancelled": "Đã hủy",
 
   // Account
   "account.title": "Tôi",

@@ -43,7 +43,12 @@ export function ProductGallery({
               loading={idx === 0 ? "eager" : "lazy"}
               fetchPriority={idx === 0 ? "high" : "auto"}
               sizes="100vw"
-              style={{ width: "100%", height: "100%", cursor: "zoom-in" }}
+              style={{
+                width: "100%",
+                height: "100%",
+                cursor: "zoom-in",
+                viewTransitionName: idx === 0 ? "product-hero-image" : undefined,
+              }}
               onClick={() => onOpenLightbox(idx)}
             />
           </div>

@@ -5,6 +5,7 @@ import { useI18n, type MessageKey } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
 import { Icon } from "./Icon";
 import { VelnoraMark } from "./Logo";
+import { getPageScroller, getPageScrollY, scrollPageTo, type PageScroller } from "../lib/pageScroll";
 
 function cx(...parts: Array<string | false | undefined | null>) {
   return parts.filter(Boolean).join(" ");
@@ -111,12 +112,15 @@ export function Screen({
 export function BackToTop() {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
+  const scrollerRef = useRef<PageScroller | null>(null);
 
   useEffect(() => {
-    const updateVisibility = () => setVisible(window.scrollY > 420);
+    const scroller = getPageScroller();
+    scrollerRef.current = scroller;
+    const updateVisibility = () => setVisible(getPageScrollY(scroller) > 420);
     updateVisibility();
-    window.addEventListener("scroll", updateVisibility, { passive: true });
-    return () => window.removeEventListener("scroll", updateVisibility);
+    scroller.addEventListener("scroll", updateVisibility, { passive: true });
+    return () => scroller.removeEventListener("scroll", updateVisibility);
   }, []);
 
   if (!visible) return null;
@@ -126,7 +130,7 @@ export function BackToTop() {
       className="glass back-to-top pressable"
       aria-label={t("common.backToTop")}
       title={t("common.backToTop")}
-      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      onClick={() => scrollPageTo(0, "smooth", scrollerRef.current ?? undefined)}
     >
       <Icon name="up" size={19} />
     </button>

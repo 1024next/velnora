@@ -6,6 +6,7 @@ import { StickyPageHeader } from "../components/StickyPageHeader";
 import { formatMonthDay, formatYuan } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
+import { useProductNavigation } from "../lib/productNavigation";
 
 export function OrdersPage() {
   const navigate = useNavigate();
@@ -45,12 +46,15 @@ export function OrdersPage() {
 
 export function OrderDetailPage() {
   const navigate = useNavigate();
+  const openProduct = useProductNavigation();
   const { t, L, unit, statusLabel, productText } = useI18n();
   const { id = "" } = useParams();
   const orders = useShopStore((state) => state.orders);
   const products = useShopStore((state) => state.catalog.products);
   const addToCart = useShopStore((state) => state.addToCart);
   const confirmReceipt = useShopStore((state) => state.confirmReceipt);
+  const cancelOrder = useShopStore((state) => state.cancelOrder);
+  const requestReturn = useShopStore((state) => state.requestReturn);
   const [receiptError, setReceiptError] = useState("");
   const [receiptPending, setReceiptPending] = useState(false);
   const order = orders.find((item) => item.id === id);
@@ -69,7 +73,7 @@ export function OrderDetailPage() {
     );
   }
 
-  const progress = order.status === "done" ? 100 : order.status === "shipped" ? 56 : 16;
+  const progress = order.status === "done" ? 100 : order.status === "shipped" ? 56 : order.status === "cancelled" ? 0 : 16;
 
   async function receive() {
     if (!order) return;
@@ -82,6 +86,26 @@ export function OrderDetailPage() {
     } finally {
       setReceiptPending(false);
     }
+  }
+
+  async function cancel() {
+    if (!order) return;
+    const reason = window.prompt(L("请填写取消原因", "Why are you cancelling?", "Lý do hủy đơn?"));
+    if (reason === null) return;
+    setReceiptPending(true); setReceiptError("");
+    try { await cancelOrder(order.id, reason.trim()); }
+    catch (cause) { setReceiptError(cause instanceof Error ? cause.message : L("取消订单失败", "Could not cancel order", "Không thể hủy đơn")); }
+    finally { setReceiptPending(false); }
+  }
+
+  async function startReturn() {
+    if (!order) return;
+    const reason = window.prompt(L("请描述售后问题（至少 5 个字）", "Describe the issue (at least 5 characters)", "Mô tả vấn đề (ít nhất 5 ký tự)"));
+    if (reason === null) return;
+    setReceiptPending(true); setReceiptError("");
+    try { await requestReturn(order.id, reason.trim()); }
+    catch (cause) { setReceiptError(cause instanceof Error ? cause.message : L("提交售后申请失败", "Could not submit return request", "Không thể gửi yêu cầu trả hàng")); }
+    finally { setReceiptPending(false); }
   }
 
   function reorder() {
@@ -119,6 +143,7 @@ export function OrderDetailPage() {
             <strong>{L("流转进度", "Order Progress", "Tiến độ đơn hàng")}</strong>
             <em>{statusLabel(order.status)}</em>
           </div>
+          {order.status === "cancelled" ? <p className="note">{L("订单已取消，库存已恢复。", "Order cancelled; inventory was released.", "Đơn đã hủy; tồn kho đã được hoàn lại.")}</p> : null}
           <div className="progress-row">
             <div className="progress-track">
               <div className="progress-fill" style={{ width: `${progress}%` }} />
@@ -152,7 +177,7 @@ export function OrderDetailPage() {
                 sub={`${item.qty} ${unit(item.unit)}`}
                 value={formatYuan(item.price * item.qty)}
                 chevron
-                onClick={() => navigate(`/product/${item.productId}`)}
+                onClick={() => openProduct(item.productId)}
               />
             );
           })}
@@ -163,8 +188,13 @@ export function OrderDetailPage() {
           <Row title={t("checkout.recipient")} value={order.contact.name} />
           <Row title={t("checkout.phone")} value={order.contact.phone} />
           <Row title={t("checkout.address")} value={order.contact.address} />
+          {order.carrier ? <Row title={L("物流公司", "Carrier", "Đơn vị vận chuyển")} value={order.carrier} /> : null}
+          {order.trackingNumber ? <Row title={L("运单号", "Tracking number", "Mã vận đơn")} value={order.trackingNumber} /> : null}
           {order.contact.note ? <Row title={t("checkout.note")} value={order.contact.note} /> : null}
         </div>
+        {order.status === "pending" ? <button type="button" className="text-btn" disabled={receiptPending} onClick={() => void cancel()}>{L("取消订单", "Cancel order", "Hủy đơn hàng")}</button> : null}
+        {order.status === "done" && !order.returnStatus ? <button type="button" className="text-btn" disabled={receiptPending} onClick={() => void startReturn()}>{L("申请退货 / 售后", "Request a return", "Yêu cầu trả hàng")}</button> : null}
+        {order.returnStatus ? <p className="note">{L("售后状态", "Return request", "Yêu cầu trả hàng")}: {order.returnStatus === "requested" ? L("审核中", "Under review", "Đang xem xét") : order.returnStatus === "approved" ? L("已通过", "Approved", "Đã duyệt") : L("未通过", "Declined", "Bị từ chối")} {order.returnReason ? `· ${order.returnReason}` : ""}</p> : null}
         {receiptError ? <p className="form-error">{receiptError}</p> : null}
         <button type="button" className="text-btn order-reorder-btn" onClick={reorder}>
           {t("orders.reorder")}

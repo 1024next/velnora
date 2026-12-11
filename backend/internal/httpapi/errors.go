@@ -69,6 +69,8 @@ var apiErrorMessages = map[string]localizedMessage{
 	"编号不可用":                                    {"This product ID is unavailable.", "Mã sản phẩm này không khả dụng."},
 	"首页主推最多选择 5 件商品":                           {"You can feature up to 5 products on the home page.", "Bạn có thể chọn tối đa 5 sản phẩm nổi bật trên trang chủ."},
 	"订单还没发出，暂时不能确认收货":                          {"This order has not shipped yet, so receipt cannot be confirmed.", "Đơn hàng chưa được gửi đi nên chưa thể xác nhận đã nhận."},
+	"订单状态不允许这样变更":                              {"This order cannot make that status change.", "Đơn hàng không thể chuyển sang trạng thái này."},
+	"管理员只能登记发货":                                {"Admins can only record shipment here.", "Quản trị viên chỉ có thể ghi nhận gửi hàng tại đây."},
 	"请填写正确的手机号":                                {"Enter a valid phone number.", "Vui lòng nhập số điện thoại hợp lệ."},
 	"密码至少 6 位":                                 {"Password must be at least 6 characters.", "Mật khẩu cần ít nhất 6 ký tự."},
 	"昵称过长":                                     {"Nickname is too long.", "Biệt danh quá dài."},

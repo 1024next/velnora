@@ -91,6 +91,8 @@ func writeStoreError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, r, http.StatusConflict, err.Error())
 	case errors.Is(err, store.ErrInvalid), errors.Is(err, store.ErrStock):
 		writeError(w, r, http.StatusBadRequest, err.Error())
+	case errors.Is(err, store.ErrOrderTransition):
+		writeError(w, r, http.StatusConflict, err.Error())
 	default:
 		log.Printf("api internal error: %v", err)
 		writeError(w, r, http.StatusInternalServerError, "服务暂时不可用")

@@ -92,6 +92,7 @@ export const en: Record<MessageKey, string> = {
   "orders.status.pending": "Pending",
   "orders.status.shipped": "Shipped",
   "orders.status.done": "Delivered",
+  "orders.status.cancelled": "Cancelled",
 
   // Account
   "account.title": "Me",

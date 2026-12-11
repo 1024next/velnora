@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { ElButton, ElCard, ElMessage, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn } from "element-plus";
 import { api, type Order, type OrderStatus } from "../api";
 import { L, statusText } from "../i18n";
-import { orderPageSizes, orderStatuses, orderStatusTagType, type OrderStatusFilter } from "../domain/orders";
+import { orderPageSizes, orderStatuses, orderStatusFilters, orderStatusTagType, type OrderStatusFilter } from "../domain/orders";
 
 const orders = ref<Order[]>([]);
 const loading = ref(true);
@@ -12,13 +12,17 @@ const page = ref(1);
 const pageSize = ref(10);
 const current = ref<Order | null>(null);
 const drawerOpen = ref(false);
+const carrier = ref("");
+const trackingNumber = ref("");
 
 watch([statusFilter, pageSize], () => {
   page.value = 1;
 });
 
 const filtered = computed(() =>
-  statusFilter.value ? orders.value.filter((order) => order.status === statusFilter.value) : orders.value,
+  statusFilter.value === "return_requested"
+    ? orders.value.filter((order) => order.returnStatus === "requested")
+    : statusFilter.value ? orders.value.filter((order) => order.status === statusFilter.value) : orders.value,
 );
 
 const paged = computed(() => {
@@ -45,6 +49,8 @@ async function load() {
 
 function openDetail(order: Order) {
   current.value = order;
+  carrier.value = order.carrier ?? "";
+  trackingNumber.value = order.trackingNumber ?? "";
   drawerOpen.value = true;
 }
 
@@ -54,13 +60,29 @@ function openOrderRow(row: unknown) {
 
 async function setStatus(status: OrderStatus) {
   if (!current.value || current.value.status === status) return;
+  if (status === "shipped" && (!carrier.value.trim() || !trackingNumber.value.trim())) {
+    ElMessage.warning(L("发货前请填写物流公司和运单号", "Enter a carrier and tracking number before shipping"));
+    return;
+  }
   try {
-    const saved = await api.updateOrder(current.value.id, status);
+    const saved = await api.updateOrder(current.value.id, status, carrier.value.trim(), trackingNumber.value.trim());
     orders.value = orders.value.map((order) => (order.id === saved.id ? saved : order));
     current.value = saved;
     ElMessage.success(L(`订单状态已更新为「${statusText(status)}」`, `Status updated to "${statusText(status)}"`));
   } catch (cause) {
     ElMessage.error(cause instanceof Error ? cause.message : L("状态更新失败", "Update failed"));
+  }
+}
+
+async function reviewReturn(decision: "approved" | "rejected") {
+  if (!current.value) return;
+  try {
+    const saved = await api.reviewReturn(current.value.id, decision);
+    orders.value = orders.value.map((order) => order.id === saved.id ? saved : order);
+    current.value = saved;
+    ElMessage.success(L("售后审核已更新", "Return request reviewed"));
+  } catch (cause) {
+    ElMessage.error(cause instanceof Error ? cause.message : L("审核失败", "Review failed"));
   }
 }
 
@@ -72,9 +94,8 @@ onMounted(load);
     <div class="page-toolbar">
       <el-radio-group v-model="statusFilter">
         <el-radio-button value="">{{ L("全部订单", "All") }}</el-radio-button>
-        <el-radio-button value="pending">{{ statusText("pending") }}</el-radio-button>
-        <el-radio-button value="shipped">{{ statusText("shipped") }}</el-radio-button>
-        <el-radio-button value="done">{{ statusText("done") }}</el-radio-button>
+        <el-radio-button v-for="status in orderStatusFilters" :key="status" :value="status">{{ statusText(status) }}</el-radio-button>
+        <el-radio-button value="return_requested">{{ L("待审核售后", "Return review") }}</el-radio-button>
       </el-radio-group>
       <el-button @click="load">{{ L("刷新", "Refresh") }}</el-button>
     </div>
@@ -132,6 +153,10 @@ onMounted(load);
           <el-descriptions-item :label="L('手机号', 'Phone')">{{ current.contact.phone }}</el-descriptions-item>
           <el-descriptions-item :label="L('收件地址', 'Address')">{{ current.contact.address }}</el-descriptions-item>
           <el-descriptions-item v-if="current.contact.note" :label="L('备注', 'Note')">{{ current.contact.note }}</el-descriptions-item>
+          <el-descriptions-item v-if="current.cancelReason" :label="L('取消原因', 'Cancellation reason')">{{ current.cancelReason }}</el-descriptions-item>
+          <el-descriptions-item v-if="current.carrier" :label="L('物流公司', 'Carrier')">{{ current.carrier }}</el-descriptions-item>
+          <el-descriptions-item v-if="current.trackingNumber" :label="L('运单号', 'Tracking number')">{{ current.trackingNumber }}</el-descriptions-item>
+          <el-descriptions-item v-if="current.returnStatus" :label="L('售后状态', 'Return status')">{{ current.returnStatus }} · {{ current.returnReason }}</el-descriptions-item>
         </el-descriptions>
 
         <div style="margin-bottom: 20px">
@@ -141,6 +166,15 @@ onMounted(load);
               {{ statusText(status) }}
             </el-radio-button>
           </el-radio-group>
+          <div v-if="current.status === 'pending'" class="shipping-fields">
+            <el-input v-model="carrier" :placeholder="L('物流公司', 'Carrier')" />
+            <el-input v-model="trackingNumber" :placeholder="L('运单号', 'Tracking number')" />
+          </div>
+        </div>
+
+        <div v-if="current.returnStatus === 'requested'" class="return-actions">
+          <el-button type="success" @click="reviewReturn('approved')">{{ L("通过申请", "Approve return") }}</el-button>
+          <el-button type="danger" plain @click="reviewReturn('rejected')">{{ L("驳回申请", "Decline return") }}</el-button>
         </div>
 
         <el-table v-loading="loading" :data="current.items" border size="small">
@@ -156,3 +190,8 @@ onMounted(load);
     </el-drawer>
   </el-card>
 </template>
+
+<style scoped>
+.shipping-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.return-actions { display: flex; gap: 8px; margin: 16px 0; }
+</style>

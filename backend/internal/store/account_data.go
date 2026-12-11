@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -60,54 +62,6 @@ var (
 	memBooks = map[int64]*memoryBook{}
 )
 
-func (s *Store) ensureAccountDataSchema(ctx context.Context) error {
-	statements := []string{
-		`CREATE TABLE IF NOT EXISTS user_addresses (
-			id BIGINT AUTO_INCREMENT PRIMARY KEY,
-			user_id BIGINT NOT NULL,
-			name VARCHAR(64) NOT NULL,
-			phone VARCHAR(32) NOT NULL,
-			address VARCHAR(255) NOT NULL,
-			is_default TINYINT NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			INDEX idx_user_addresses_user (user_id)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS user_favorites (
-			user_id BIGINT NOT NULL,
-			product_id VARCHAR(40) NOT NULL,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			PRIMARY KEY (user_id, product_id)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS user_cart (
-			user_id BIGINT NOT NULL,
-			product_id VARCHAR(40) NOT NULL,
-			qty INT NOT NULL,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-			PRIMARY KEY (user_id, product_id)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS user_notices (
-			user_id BIGINT NOT NULL,
-			notice_id VARCHAR(64) NOT NULL,
-			title_zh VARCHAR(160) NOT NULL,
-			title_en VARCHAR(160) NOT NULL,
-			title_vi VARCHAR(160) NOT NULL,
-			body_zh VARCHAR(255) NOT NULL,
-			body_en VARCHAR(255) NOT NULL,
-			body_vi VARCHAR(255) NOT NULL,
-			link VARCHAR(128) NOT NULL DEFAULT '',
-			is_read TINYINT NOT NULL DEFAULT 0,
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			PRIMARY KEY (user_id, notice_id)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-	}
-	for _, statement := range statements {
-		if _, err := s.db.ExecContext(ctx, statement); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (s *Store) ListAddresses(userID int64) ([]SavedAddress, error) {
 	if userID <= 0 {
 		return nil, ErrUnauthorized
@@ -157,34 +111,55 @@ func (s *Store) SaveAddress(userID int64, item SavedAddress) (SavedAddress, erro
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	id, _ := strconv.ParseInt(item.ID, 10, 64)
-	if id > 0 {
-		res, err := s.db.ExecContext(ctx, `UPDATE user_addresses SET name = ?, phone = ?, address = ? WHERE id = ? AND user_id = ?`, item.Name, item.Phone, item.Address, id, userID)
+	if item.ID != "" {
+		id, err := strconv.ParseInt(item.ID, 10, 64)
+		if err != nil || id <= 0 {
+			return SavedAddress{}, ErrInvalid
+		}
+		_, err = s.db.ExecContext(ctx, `UPDATE user_addresses SET name = ?, phone = ?, address = ? WHERE id = ? AND user_id = ?`, item.Name, item.Phone, item.Address, id, userID)
 		if err != nil {
 			return SavedAddress{}, err
 		}
-		affected, _ := res.RowsAffected()
-		if affected == 0 {
-			return SavedAddress{}, ErrNotFound
-		}
-	} else {
-		var count int
-		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_addresses WHERE user_id = ?`, userID).Scan(&count); err != nil {
+		var isDefault int
+		if err := s.db.QueryRowContext(ctx, `SELECT is_default FROM user_addresses WHERE id = ? AND user_id = ?`, id, userID).Scan(&isDefault); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return SavedAddress{}, ErrNotFound
+			}
 			return SavedAddress{}, err
 		}
-		res, err := s.db.ExecContext(ctx, `INSERT INTO user_addresses (user_id, name, phone, address, is_default) VALUES (?, ?, ?, ?, ?)`, userID, item.Name, item.Phone, item.Address, boolToInt(count == 0))
-		if err != nil {
-			return SavedAddress{}, err
-		}
-		id, _ = res.LastInsertId()
-		item.Default = count == 0
+		item.ID = strconv.FormatInt(id, 10)
+		item.Default = isDefault == 1
+		return item, nil
 	}
-	var isDefault int
-	if err := s.db.QueryRowContext(ctx, `SELECT name, phone, address, is_default FROM user_addresses WHERE id = ? AND user_id = ?`, id, userID).Scan(&item.Name, &item.Phone, &item.Address, &isDefault); err != nil {
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return SavedAddress{}, err
+	}
+	defer tx.Rollback()
+	var lockedUserID int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE id = ? FOR UPDATE`, userID).Scan(&lockedUserID); errors.Is(err, sql.ErrNoRows) {
+		return SavedAddress{}, ErrNotFound
+	} else if err != nil {
+		return SavedAddress{}, err
+	}
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_addresses WHERE user_id = ?`, userID).Scan(&count); err != nil {
+		return SavedAddress{}, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO user_addresses (user_id, name, phone, address, is_default) VALUES (?, ?, ?, ?, ?)`, userID, item.Name, item.Phone, item.Address, boolToInt(count == 0))
+	if err != nil {
+		return SavedAddress{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return SavedAddress{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return SavedAddress{}, err
 	}
 	item.ID = strconv.FormatInt(id, 10)
-	item.Default = isDefault == 1
+	item.Default = count == 0
 	return item, nil
 }
 
@@ -217,18 +192,30 @@ func (s *Store) SetDefaultAddress(userID int64, id string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if _, err := s.db.ExecContext(ctx, `UPDATE user_addresses SET is_default = 0 WHERE user_id = ?`, userID); err != nil {
-		return err
-	}
-	res, err := s.db.ExecContext(ctx, `UPDATE user_addresses SET is_default = 1 WHERE user_id = ? AND id = ?`, userID, numericID)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
+	defer tx.Rollback()
+	var lockedUserID int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE id = ? FOR UPDATE`, userID).Scan(&lockedUserID); errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
+	} else if err != nil {
+		return err
 	}
-	return nil
+	var addressID int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM user_addresses WHERE id = ? AND user_id = ? FOR UPDATE`, numericID, userID).Scan(&addressID); errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE user_addresses SET is_default = 0 WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE user_addresses SET is_default = 1 WHERE user_id = ? AND id = ?`, userID, numericID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) ListFavorites(userID int64) ([]string, error) {
@@ -516,19 +503,46 @@ func noticeForOrder(order Order) Notice {
 		zh, en, vi = "已发出", "Shipped", "Đang giao"
 	case "done":
 		zh, en, vi = "已完成", "Completed", "Đã nhận"
+	case "cancelled":
+		zh, en, vi = "已取消", "Cancelled", "Đã hủy"
+	}
+	if order.ReturnStatus == "requested" {
+		zh, en, vi = "售后审核中", "Return requested", "Đang yêu cầu trả hàng"
+	}
+	if order.ReturnStatus == "approved" {
+		zh, en, vi = "售后已通过", "Return approved", "Đã duyệt trả hàng"
+	}
+	if order.ReturnStatus == "rejected" {
+		zh, en, vi = "售后未通过", "Return declined", "Yêu cầu trả hàng bị từ chối"
 	}
 	count := 0
 	for _, item := range order.Items {
 		count += item.Qty
 	}
+	bodyZh := strconv.Itoa(count) + " 件 · ¥" + strconv.Itoa(order.Total)
+	bodyEn := strconv.Itoa(count) + " items · ¥" + strconv.Itoa(order.Total)
+	bodyVi := strconv.Itoa(count) + " món · ¥" + strconv.Itoa(order.Total)
+	if order.Status == "shipped" && order.TrackingNumber != "" {
+		bodyZh += " · " + order.Carrier + " " + order.TrackingNumber
+		bodyEn += " · " + order.Carrier + " " + order.TrackingNumber
+		bodyVi += " · " + order.Carrier + " " + order.TrackingNumber
+	} else if order.Status == "cancelled" && order.CancelReason != "" {
+		bodyZh += " · " + order.CancelReason
+		bodyEn += " · " + order.CancelReason
+		bodyVi += " · " + order.CancelReason
+	} else if order.ReturnStatus != "" && order.ReturnReason != "" {
+		bodyZh += " · " + order.ReturnReason
+		bodyEn += " · " + order.ReturnReason
+		bodyVi += " · " + order.ReturnReason
+	}
 	return Notice{
-		ID:      "order-" + order.ID,
+		ID:      "order-" + order.ID + "-" + order.Status + "-" + order.ReturnStatus,
 		TitleZh: "订单 " + order.ID + " · " + zh,
 		TitleEn: "Order " + order.ID + " · " + en,
 		TitleVi: "Đơn " + order.ID + " · " + vi,
-		BodyZh:  strconv.Itoa(count) + " 件 · ¥" + strconv.Itoa(order.Total),
-		BodyEn:  strconv.Itoa(count) + " items · ¥" + strconv.Itoa(order.Total),
-		BodyVi:  strconv.Itoa(count) + " món · ¥" + strconv.Itoa(order.Total),
+		BodyZh:  bodyZh,
+		BodyEn:  bodyEn,
+		BodyVi:  bodyVi,
 		Link:    "/order/" + order.ID,
 	}
 }

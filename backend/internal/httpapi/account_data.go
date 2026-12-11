@@ -36,6 +36,12 @@ func (s *Server) updateOwnProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, err.Error())
 		return
 	}
+	if body.Password != "" {
+		if err := s.store.RevokeCustomerSessions(user.ID, extractToken(r)); err != nil {
+			writeStoreError(w, r, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, store.CustomerUser{ID: saved.ID, Phone: saved.Phone, Nickname: saved.Nickname})
 }
 

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { preloadRoute } from "../app/router";
 import { Icon } from "../components/Icon";
 import { SmartImage } from "../components/SmartImage";
 import { ProductLoadingSkeleton } from "../components/product/ProductLoadingSkeleton";
 import { BackToTop, IconButton, LangToggle, Pill, Row, Screen, Sheet, TabBar } from "../components/ui";
 import { soldCount } from "../lib/format";
 import { useI18n } from "../lib/i18n";
+import { useProductNavigation } from "../lib/productNavigation";
 import { resolveAbsoluteUrl, resolveSiteOrigin, usePageSeo } from "../lib/seo";
 import { rememberProducts } from "../lib/productCache";
 import { useShopStore } from "../stores/useShopStore";
@@ -17,11 +17,14 @@ let savedHomeVisibleCount = 12;
 
 export function HomePage() {
   const navigate = useNavigate();
+  const openProduct = useProductNavigation();
   const { pathname } = useLocation();
   const isHomeRoute = pathname === "/";
   const { locale, setLocale, t, L, formatPrice, catLabel, productText } = useI18n();
   const catalog = useShopStore((state) => state.catalog);
+  const featuredProducts = useShopStore((state) => state.featuredProducts);
   const catalogLoading = useShopStore((state) => state.catalogLoading);
+  const catalogLoadingMore = useShopStore((state) => state.catalogLoadingMore);
   const loadMoreProducts = useShopStore((state) => state.loadMoreProducts);
   const catalogHasMore = useShopStore((state) => state.catalogHasMore);
   const products = catalog.products;
@@ -32,7 +35,7 @@ export function HomePage() {
   const heroTrackRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  const featured = products.find((product) => product.featured) ?? products[0];
+  const featured = featuredProducts[0] ?? products[0];
 
   const homeSeo = useMemo(() => {
     const shop = catalog.shop;
@@ -83,8 +86,8 @@ export function HomePage() {
   }, [products]);
 
   const featuredSlides = useMemo(() => {
-    return products.filter((product) => product.featured).slice(0, 5);
-  }, [products]);
+    return featuredProducts.slice(0, 5);
+  }, [featuredProducts]);
 
   const mixedFeed = useMemo(() => {
     const buckets: Record<Category, Product[]> = {
@@ -121,7 +124,9 @@ export function HomePage() {
       setLoadMoreArmed(false);
       return;
     }
-    const armNextPage = () => setLoadMoreArmed(true);
+    const armNextPage = () => {
+      if (!catalogLoading && !catalogLoadingMore) setLoadMoreArmed(true);
+    };
     const armForScrollKey = (event: KeyboardEvent) => {
       if (["ArrowDown", "PageDown", " ", "End"].includes(event.key)) armNextPage();
     };
@@ -133,11 +138,15 @@ export function HomePage() {
       window.removeEventListener("touchmove", armNextPage);
       window.removeEventListener("keydown", armForScrollKey);
     };
-  }, [isHomeRoute]);
+  }, [catalogLoading, catalogLoadingMore, isHomeRoute]);
+
+  useEffect(() => {
+    if (catalogLoading || catalogLoadingMore) setLoadMoreArmed(false);
+  }, [catalogLoading, catalogLoadingMore]);
 
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!isHomeRoute || !el || !hasMore || !loadMoreArmed) return;
+    if (!isHomeRoute || !el || !hasMore || !loadMoreArmed || catalogLoading || catalogLoadingMore) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
@@ -163,7 +172,7 @@ export function HomePage() {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [catalogHasMore, hasMore, isHomeRoute, loadMoreArmed, loadMoreProducts, mixedFeed.length, visibleCount]);
+  }, [catalogHasMore, catalogLoading, catalogLoadingMore, hasMore, isHomeRoute, loadMoreArmed, loadMoreProducts, mixedFeed.length, visibleCount]);
 
   function openSearch() {
     sessionStorage.setItem("velnora-focus-search", "1");
@@ -200,9 +209,7 @@ export function HomePage() {
                   key={item.id}
                   type="button"
                   className="glass home-featured-card"
-                  onMouseEnter={() => preloadRoute("/product")}
-                  onTouchStart={() => preloadRoute("/product")}
-                  onClick={() => navigate(`/product/${item.id}`)}
+                  onClick={(event) => openProduct(item.id, event.currentTarget.querySelector("img"))}
                 >
                   <SmartImage
                     className="home-featured-img"
@@ -249,7 +256,7 @@ export function HomePage() {
               </div>
             ) : null}
           </div>
-        ) : catalogLoading && products.length === 0 ? (
+        ) : catalogLoading && featuredProducts.length === 0 ? (
           <div className="glass home-featured-card home-featured-placeholder" aria-hidden="true">
             <div className="product-loading-image" />
             <div className="home-featured-info">
@@ -306,9 +313,7 @@ export function HomePage() {
                   key={product.id}
                   type="button"
                   className="glass product-card"
-                  onMouseEnter={() => preloadRoute("/product")}
-                  onTouchStart={() => preloadRoute("/product")}
-                  onClick={() => navigate(`/product/${product.id}`)}
+                  onClick={(event) => openProduct(product.id, event.currentTarget.querySelector("img"))}
                 >
                   <SmartImage
                     className="product-card-img"

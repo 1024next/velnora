@@ -90,6 +90,7 @@ export const zh = {
   "orders.status.pending": "待发货",
   "orders.status.shipped": "已发货",
   "orders.status.done": "已完成",
+  "orders.status.cancelled": "已取消",
 
   // Account
   "account.title": "我的",

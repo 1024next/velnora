@@ -114,6 +114,26 @@ func (s *Server) products(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, paged)
 }
 
+func (s *Server) featuredProducts(w http.ResponseWriter, r *http.Request) {
+	products, err := s.store.FeaturedProducts()
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	lang := requestLocale(r)
+	featured := make([]store.Product, 0, 5)
+	for _, product := range products {
+		if !product.Featured {
+			continue
+		}
+		featured = append(featured, localizeProduct(product, lang))
+		if len(featured) == 5 {
+			break
+		}
+	}
+	writeJSON(w, http.StatusOK, featured)
+}
+
 func (s *Server) productSortMetrics(r *http.Request) (map[string]int, map[string]float64) {
 	var sales map[string]int
 	var ratings map[string]float64

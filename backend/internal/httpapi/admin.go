@@ -26,7 +26,28 @@ func (s *Server) adminOrderStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "请填写状态")
 		return
 	}
-	order, err := s.store.UpdateStatus(r.PathValue("id"), body.Status)
+	if body.Status != "shipped" {
+		writeError(w, r, http.StatusBadRequest, "管理员只能登记发货")
+		return
+	}
+	var order store.Order
+	order, err := s.store.ShipOrder(r.PathValue("id"), body.Carrier, body.TrackingNumber)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, order)
+}
+
+func (s *Server) adminReviewReturn(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Decision string `json:"decision"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, r, http.StatusBadRequest, "请选择审核结果")
+		return
+	}
+	order, err := s.store.ReviewReturn(r.PathValue("id"), body.Decision)
 	if err != nil {
 		writeStoreError(w, r, err)
 		return
@@ -116,6 +137,9 @@ func (s *Server) adminUpdateCustomer(w http.ResponseWriter, r *http.Request) {
 		}
 		writeError(w, r, http.StatusBadRequest, err.Error())
 		return
+	}
+	if body.Password != "" {
+		if err := s.store.RevokeCustomerSessions(id, ""); err != nil { writeStoreError(w, r, err); return }
 	}
 	writeJSON(w, http.StatusOK, saved)
 }

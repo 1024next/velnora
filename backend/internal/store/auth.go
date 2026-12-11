@@ -49,24 +49,6 @@ var (
 	memSessions = map[string]memorySession{}
 )
 
-func (s *Store) ensureAdminSchema(ctx context.Context) error {
-	if s.db == nil {
-		return nil
-	}
-
-	_, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS admin_users (
-		id BIGINT AUTO_INCREMENT PRIMARY KEY,
-		username VARCHAR(64) NOT NULL UNIQUE,
-		password_hash VARCHAR(255) NOT NULL,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
 func (s *Store) RegisterAdmin(username, password string) (string, AdminUser, error) {
 	username = strings.TrimSpace(username)
 	if len(username) < 3 || len(username) > 32 || len(password) < 6 || len(password) > 64 {

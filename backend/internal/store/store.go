@@ -109,13 +109,18 @@ type OrderItem struct {
 }
 
 type Order struct {
-	ID        string      `json:"id"`
-	CreatedAt string      `json:"createdAt"`
-	Status    string      `json:"status"`
-	Items     []OrderItem `json:"items"`
-	Total     int         `json:"total"`
-	Contact   Contact     `json:"contact"`
-	UserID    int64       `json:"-"`
+	ID             string      `json:"id"`
+	CreatedAt      string      `json:"createdAt"`
+	Status         string      `json:"status"`
+	Carrier        string      `json:"carrier,omitempty"`
+	TrackingNumber string      `json:"trackingNumber,omitempty"`
+	CancelReason   string      `json:"cancelReason,omitempty"`
+	ReturnStatus   string      `json:"returnStatus,omitempty"`
+	ReturnReason   string      `json:"returnReason,omitempty"`
+	Items          []OrderItem `json:"items"`
+	Total          int         `json:"total"`
+	Contact        Contact     `json:"contact"`
+	UserID         int64       `json:"-"`
 }
 
 type ItemIn struct {
@@ -184,18 +189,6 @@ func Open(cfg Config) (*Store, error) {
 			return nil, err
 		}
 	}
-	if err := s.ensureAdminSchema(ctx); err != nil {
-		_ = s.Close()
-		return nil, err
-	}
-	if err := s.ensureCustomerSchema(ctx); err != nil {
-		_ = s.Close()
-		return nil, err
-	}
-	if err := s.ensureReviewSchema(ctx); err != nil {
-		_ = s.Close()
-		return nil, err
-	}
 	return s, nil
 }
 
@@ -210,73 +203,23 @@ func (s *Store) Close() error {
 }
 
 func (s *Store) ensureSchema(ctx context.Context) error {
-	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS shop_settings (
-			id TINYINT PRIMARY KEY,
-			name VARCHAR(64) NOT NULL,
-			place VARCHAR(64) NOT NULL,
-			address VARCHAR(255) NOT NULL,
-			hours VARCHAR(128) NOT NULL,
-			ship_note VARCHAR(255) NOT NULL,
-			week_values JSON NOT NULL,
-			week_unit VARCHAR(16) NOT NULL
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS products (
-			id VARCHAR(40) PRIMARY KEY,
-			name VARCHAR(128) NOT NULL,
-			category VARCHAR(32) NOT NULL,
-			category_label VARCHAR(32) NOT NULL,
-			price INT NOT NULL,
-			unit VARCHAR(16) NOT NULL,
-			series VARCHAR(64) NOT NULL DEFAULT '',
-			summary VARCHAR(255) NOT NULL DEFAULT '',
-			note VARCHAR(255) NOT NULL DEFAULT '',
-			spec VARCHAR(128) NOT NULL DEFAULT '',
-			origin VARCHAR(64) NOT NULL DEFAULT '',
-			scent VARCHAR(128) NOT NULL DEFAULT '',
-			stock INT NOT NULL DEFAULT 0,
-			burn VARCHAR(64) NOT NULL DEFAULT '',
-			featured TINYINT(1) NOT NULL DEFAULT 0,
-			pairs_with VARCHAR(40) NOT NULL DEFAULT '',
-			image VARCHAR(512) NOT NULL DEFAULT '',
-			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS orders (
-			id VARCHAR(32) PRIMARY KEY,
-			created_at DATETIME NOT NULL,
-			status VARCHAR(16) NOT NULL,
-			total INT NOT NULL,
-			contact_name VARCHAR(64) NOT NULL,
-			contact_phone VARCHAR(32) NOT NULL,
-			contact_address VARCHAR(255) NOT NULL,
-			contact_note VARCHAR(255) NOT NULL DEFAULT ''
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS order_items (
-			id BIGINT AUTO_INCREMENT PRIMARY KEY,
-			order_id VARCHAR(32) NOT NULL,
-			product_id VARCHAR(40) NOT NULL,
-			name VARCHAR(128) NOT NULL,
-			price INT NOT NULL,
-			qty INT NOT NULL,
-			unit VARCHAR(16) NOT NULL,
-			INDEX idx_order_items_order_id (order_id),
-			CONSTRAINT fk_order_items_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-	}
-	for _, stmt := range stmts {
-		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
-			return err
-		}
+	if err := s.runMigrations(ctx, 1); err != nil {
+		return err
 	}
 	if err := s.ensureProductColumns(ctx); err != nil {
 		return err
 	}
-	if err := s.migrateCategoryKeys(ctx); err != nil {
+	if err := s.ensureFeaturedProductIndex(ctx); err != nil {
 		return err
 	}
-	if err := s.ensureSupportSchema(ctx); err != nil {
+	if err := s.ensureOrderUserColumn(ctx); err != nil {
 		return err
 	}
-	return s.ensureOrderUserColumn(ctx)
+	if err := s.ensureOrderWorkflowSchema(ctx); err != nil {
+		return err
+	}
+	if err := s.ensureCustomerColumns(ctx); err != nil {
+		return err
+	}
+	return s.runMigrations(ctx)
 }

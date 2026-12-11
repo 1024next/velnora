@@ -24,22 +24,6 @@ var (
 	reviewNextID = int64(100)
 )
 
-func (s *Store) ensureReviewSchema(ctx context.Context) error {
-	if s.db == nil {
-		return nil
-	}
-	_, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS product_reviews (
-		id BIGINT AUTO_INCREMENT PRIMARY KEY,
-		product_id VARCHAR(64) NOT NULL,
-		author VARCHAR(64) NOT NULL,
-		rating TINYINT NOT NULL,
-		content TEXT NOT NULL,
-		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		INDEX idx_reviews_product (product_id)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
-	return err
-}
-
 func (s *Store) Reviews(productID string) ([]Review, error) {
 	productID = strings.TrimSpace(productID)
 	if productID == "" {

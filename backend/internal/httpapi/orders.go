@@ -70,3 +70,41 @@ func (s *Server) confirmOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, order)
 }
+
+func (s *Server) cancelOrder(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.customerFromRequest(r)
+	if !ok {
+		writeTokenError(w, r)
+		return
+	}
+	var body OrderReasonRequest
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, r, http.StatusBadRequest, "请填写取消原因")
+		return
+	}
+	order, err := s.store.CancelOrder(r.PathValue("id"), user.ID, body.Reason)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, order)
+}
+
+func (s *Server) requestReturn(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.customerFromRequest(r)
+	if !ok {
+		writeTokenError(w, r)
+		return
+	}
+	var body OrderReasonRequest
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, r, http.StatusBadRequest, "请填写售后原因")
+		return
+	}
+	order, err := s.store.RequestReturn(r.PathValue("id"), user.ID, body.Reason)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, order)
+}

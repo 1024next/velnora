@@ -10,6 +10,37 @@ import (
 	"time"
 )
 
+const productSelectColumns = `id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, ''), IFNULL(name_vi, ''), IFNULL(series_vi, ''), IFNULL(summary_vi, ''), IFNULL(note_vi, ''), IFNULL(seo_title, ''), IFNULL(seo_description, ''), IFNULL(seo_keywords, ''), IFNULL(seo_title_en, ''), IFNULL(seo_description_en, ''), IFNULL(seo_keywords_en, ''), IFNULL(seo_title_vi, ''), IFNULL(seo_description_vi, ''), IFNULL(seo_keywords_vi, '')`
+
+type productScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanProduct(row productScanner) (Product, error) {
+	var product Product
+	var imagesRaw string
+	err := row.Scan(
+		&product.ID, &product.Name, &product.Category, &product.CategoryLabel, &product.Price, &product.Unit,
+		&product.Series, &product.Summary, &product.Note, &product.Spec, &product.Origin, &product.Scent,
+		&product.Stock, &product.Burn, &product.Featured, &product.PairsWith, &product.Image,
+		&imagesRaw, &product.NameEn, &product.SeriesEn, &product.SummaryEn, &product.NoteEn,
+		&product.NameVi, &product.SeriesVi, &product.SummaryVi, &product.NoteVi,
+		&product.SeoTitle, &product.SeoDescription, &product.SeoKeywords,
+		&product.SeoTitleEn, &product.SeoDescriptionEn, &product.SeoKeywordsEn,
+		&product.SeoTitleVi, &product.SeoDescriptionVi, &product.SeoKeywordsVi,
+	)
+	if err != nil {
+		return Product{}, err
+	}
+	if imagesRaw != "" {
+		_ = json.Unmarshal([]byte(imagesRaw), &product.Images)
+	}
+	if len(product.Images) == 0 && product.Image != "" {
+		product.Images = []string{product.Image}
+	}
+	return product, nil
+}
+
 func (s *Store) ProductSales() map[string]int {
 	out := map[string]int{}
 	if s.db == nil {
@@ -142,30 +173,13 @@ func (s *Store) Catalog() Catalog {
 
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, ''), IFNULL(name_vi, ''), IFNULL(series_vi, ''), IFNULL(summary_vi, ''), IFNULL(note_vi, ''), IFNULL(seo_title, ''), IFNULL(seo_description, ''), IFNULL(seo_keywords, ''), IFNULL(seo_title_en, ''), IFNULL(seo_description_en, ''), IFNULL(seo_keywords_en, ''), IFNULL(seo_title_vi, ''), IFNULL(seo_description_vi, ''), IFNULL(seo_keywords_vi, '')
-		 FROM products ORDER BY featured DESC, created_at ASC`,
+		`SELECT `+productSelectColumns+` FROM products ORDER BY featured DESC, created_at ASC`,
 	)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
-			var p Product
-			var imagesRaw string
-			if scanErr := rows.Scan(
-				&p.ID, &p.Name, &p.Category, &p.CategoryLabel, &p.Price, &p.Unit,
-				&p.Series, &p.Summary, &p.Note, &p.Spec, &p.Origin, &p.Scent,
-				&p.Stock, &p.Burn, &p.Featured, &p.PairsWith, &p.Image,
-				&imagesRaw, &p.NameEn, &p.SeriesEn, &p.SummaryEn, &p.NoteEn, &p.NameVi, &p.SeriesVi, &p.SummaryVi, &p.NoteVi,
-				&p.SeoTitle, &p.SeoDescription, &p.SeoKeywords,
-				&p.SeoTitleEn, &p.SeoDescriptionEn, &p.SeoKeywordsEn,
-				&p.SeoTitleVi, &p.SeoDescriptionVi, &p.SeoKeywordsVi,
-			); scanErr == nil {
-				if imagesRaw != "" {
-					_ = json.Unmarshal([]byte(imagesRaw), &p.Images)
-				}
-				if len(p.Images) == 0 && p.Image != "" {
-					p.Images = []string{p.Image}
-				}
-				catalog.Products = append(catalog.Products, p)
+			if product, scanErr := scanProduct(rows); scanErr == nil {
+				catalog.Products = append(catalog.Products, product)
 			}
 		}
 	}
@@ -176,6 +190,46 @@ func (s *Store) Catalog() Catalog {
 		}
 	}
 	return catalog
+}
+
+func (s *Store) FeaturedProducts() ([]Product, error) {
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		featured := make([]Product, 0, 5)
+		for _, product := range s.catalog.Products {
+			if product.Featured {
+				featured = append(featured, product)
+				if len(featured) == 5 {
+					break
+				}
+			}
+		}
+		return featured, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+productSelectColumns+` FROM products WHERE featured = 1 ORDER BY created_at ASC LIMIT 5`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	featured := make([]Product, 0, 5)
+	for rows.Next() {
+		product, scanErr := scanProduct(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		featured = append(featured, product)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return featured, nil
 }
 
 func (s *Store) Product(id string) (Product, error) {
@@ -192,34 +246,15 @@ func (s *Store) Product(id string) (Product, error) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	var p Product
-	var imagesRaw string
-	err := s.db.QueryRowContext(
+	product, err := scanProduct(s.db.QueryRowContext(
 		ctx,
-		`SELECT id, name, category, category_label, price, unit, series, summary, note, spec, origin, scent, stock, burn, featured, pairs_with, image, IFNULL(images, ''), IFNULL(name_en, ''), IFNULL(series_en, ''), IFNULL(summary_en, ''), IFNULL(note_en, ''), IFNULL(name_vi, ''), IFNULL(series_vi, ''), IFNULL(summary_vi, ''), IFNULL(note_vi, ''), IFNULL(seo_title, ''), IFNULL(seo_description, ''), IFNULL(seo_keywords, ''), IFNULL(seo_title_en, ''), IFNULL(seo_description_en, ''), IFNULL(seo_keywords_en, ''), IFNULL(seo_title_vi, ''), IFNULL(seo_description_vi, ''), IFNULL(seo_keywords_vi, '')
-		 FROM products WHERE id = ?`,
+		`SELECT `+productSelectColumns+` FROM products WHERE id = ?`,
 		id,
-	).Scan(
-		&p.ID, &p.Name, &p.Category, &p.CategoryLabel, &p.Price, &p.Unit,
-		&p.Series, &p.Summary, &p.Note, &p.Spec, &p.Origin, &p.Scent,
-		&p.Stock, &p.Burn, &p.Featured, &p.PairsWith, &p.Image,
-		&imagesRaw, &p.NameEn, &p.SeriesEn, &p.SummaryEn, &p.NoteEn, &p.NameVi, &p.SeriesVi, &p.SummaryVi, &p.NoteVi,
-		&p.SeoTitle, &p.SeoDescription, &p.SeoKeywords,
-		&p.SeoTitleEn, &p.SeoDescriptionEn, &p.SeoKeywordsEn,
-		&p.SeoTitleVi, &p.SeoDescriptionVi, &p.SeoKeywordsVi,
-	)
+	))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Product{}, ErrNotFound
 	}
-	if err == nil {
-		if imagesRaw != "" {
-			_ = json.Unmarshal([]byte(imagesRaw), &p.Images)
-		}
-		if len(p.Images) == 0 && p.Image != "" {
-			p.Images = []string{p.Image}
-		}
-	}
-	return p, err
+	return product, err
 }
 
 func (s *Store) SaveProduct(id string, product Product, creating bool) (Product, error) {

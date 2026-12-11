@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useNavigationType, useParams } from "react-router-dom";
-import { preloadRoute } from "../app/router";
 import { Icon } from "../components/Icon";
 import { SmartImage } from "../components/SmartImage";
 import { ProductLoadingSkeleton } from "../components/product/ProductLoadingSkeleton";
-import { BackToTop, Screen, Sheet, TabBar } from "../components/ui";
+import { BackToTop, LoadingMark, Screen, Sheet, TabBar } from "../components/ui";
 import { catalogApi } from "../api";
 import { rememberProducts } from "../lib/productCache";
 import { soldCount } from "../lib/format";
 import { useI18n } from "../lib/i18n";
+import { useProductNavigation } from "../lib/productNavigation";
 import { resolveSiteOrigin, usePageSeo } from "../lib/seo";
 import { categoryIds } from "../lib/categories";
 import {
@@ -25,6 +25,7 @@ import type { Category, Product } from "../types/shop";
 
 export function ShopPage() {
   const navigate = useNavigate();
+  const openProduct = useProductNavigation();
   const navigationType = useNavigationType();
   const { category } = useParams();
   const { locale, t, L, formatPrice, catLabel, productText } = useI18n();
@@ -45,7 +46,7 @@ export function ShopPage() {
   const [page, setPage] = useState(() => restoreCachedView ? cachedView?.page ?? 1 : 1);
   const [hasMore, setHasMore] = useState(() => restoreCachedView ? cachedView?.hasMore ?? false : false);
   const [loadingPage, setLoadingPage] = useState(false);
-  const [loadMoreArmed, setLoadMoreArmed] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [draftSort, setDraftSort] = useState(sort);
   const selectedSorts = selectedShopSorts(sort);
@@ -54,11 +55,13 @@ export function ShopPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [headerStuck, setHeaderStuck] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const resultsTopRef = useRef<HTMLDivElement>(null);
   const loadingMoreRef = useRef(false);
   const needle = query.trim();
 
   const activeCategory: "all" | Category =
     isShopCategory(category) ? category : "all";
+  const previousListingCriteria = useRef(`${needle}|${sort}`);
 
   const shopSeo = useMemo(() => {
     const shopName = shop.name || "Velnora";
@@ -113,6 +116,14 @@ export function ShopPage() {
 
   usePageSeo(shopSeo);
 
+  const scrollResultsToTop = useCallback(() => {
+    const target = resultsTopRef.current;
+    if (!target) return;
+    const headerBottom = document.querySelector(".shop-sticky-header")?.getBoundingClientRect().bottom ?? 0;
+    const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - headerBottom);
+    window.scrollTo({ top, behavior: "auto" });
+  }, []);
+
   useEffect(() => {
     if (shown.length || loadingPage || products.length === 0) return;
     setShown(products.filter((p) => activeCategory === "all" || p.category === activeCategory));
@@ -140,7 +151,13 @@ export function ShopPage() {
   }
 
   useEffect(() => {
-    if (restoreCachedView && sort === cachedView?.sort && query === cachedView?.query) return;
+    const criteria = `${needle}|${sort}`;
+    const criteriaChanged = previousListingCriteria.current !== criteria;
+    previousListingCriteria.current = criteria;
+    if (restoreCachedView && sort === cachedView?.sort && query === cachedView?.query) {
+      if (criteriaChanged) window.requestAnimationFrame(scrollResultsToTop);
+      return;
+    }
     let active = true;
     const switchingCategory = settledCategory.current !== activeCategory;
     if (switchingCategory) setCategoryLoading(true);
@@ -170,6 +187,11 @@ export function ShopPage() {
           setLoadingPage(false);
           setCategoryLoading(false);
           settledCategory.current = activeCategory;
+          if (criteriaChanged) {
+            window.requestAnimationFrame(() => {
+              if (active) scrollResultsToTop();
+            });
+          }
         }
       }
     }, needle ? 200 : 0);
@@ -177,17 +199,17 @@ export function ShopPage() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [activeCategory, cachedView?.query, cachedView?.sort, locale, needle, products, query, restoreCachedView, sort]);
+  }, [activeCategory, locale, needle, products, query, restoreCachedView, scrollResultsToTop, sort]);
 
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !hasMore || loadingPage || !loadMoreArmed) return;
+    if (!el || !hasMore || loadingPage) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries[0]?.isIntersecting || loadingMoreRef.current) return;
         loadingMoreRef.current = true;
-        setLoadMoreArmed(false);
         setLoadingPage(true);
+        setLoadingMore(true);
         const nextPage = page + 1;
         catalogApi.products({
           page: nextPage,
@@ -209,13 +231,14 @@ export function ShopPage() {
           .finally(() => {
             loadingMoreRef.current = false;
             setLoadingPage(false);
+            setLoadingMore(false);
           });
       },
       { rootMargin: "240px" },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [activeCategory, hasMore, loadMoreArmed, loadingPage, locale, needle, page, sort]);
+  }, [activeCategory, hasMore, loadingPage, locale, needle, page, sort]);
 
   useEffect(() => {
     if (sessionStorage.getItem("velnora-focus-search") !== "1") return;
@@ -228,21 +251,6 @@ export function ShopPage() {
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useEffect(() => {
-    const armNextPage = () => setLoadMoreArmed(true);
-    const armForScrollKey = (event: KeyboardEvent) => {
-      if (["ArrowDown", "PageDown", " ", "End"].includes(event.key)) armNextPage();
-    };
-    window.addEventListener("wheel", armNextPage, { passive: true });
-    window.addEventListener("touchmove", armNextPage, { passive: true });
-    window.addEventListener("keydown", armForScrollKey);
-    return () => {
-      window.removeEventListener("wheel", armNextPage);
-      window.removeEventListener("touchmove", armNextPage);
-      window.removeEventListener("keydown", armForScrollKey);
-    };
   }, []);
 
   useEffect(() => {
@@ -306,6 +314,8 @@ export function ShopPage() {
         </div>
       </header>
 
+      <div ref={resultsTopRef} aria-hidden="true" style={{ height: 0 }} />
+
       {sortOpen ? <Sheet title={L("筛选排序", "Filter & sort", "Lọc và sắp xếp")} onClose={() => setSortOpen(false)}>
         <div className="sort-sheet-options"><button type="button" className={draftSort === "default" ? "sort-option active" : "sort-option"} onClick={() => toggleSort("default")}>{t("shop.sortDefault")}</button>{shopSortOptions.map((key) => (
           <button key={key} type="button" role="checkbox" aria-checked={draftSorts.includes(key)} className={draftSorts.includes(key) ? "sort-option active" : "sort-option"} onClick={() => toggleSort(key)}>
@@ -332,11 +342,9 @@ export function ShopPage() {
               key={product.id}
               type="button"
               className="glass product-card"
-              onMouseEnter={() => preloadRoute("/product")}
-              onTouchStart={() => preloadRoute("/product")}
-              onClick={() => {
+              onClick={(event) => {
                 rememberProducts([product]);
-                navigate(`/product/${product.id}`);
+                openProduct(product.id, event.currentTarget.querySelector("img"));
               }}
             >
               <SmartImage
@@ -374,11 +382,9 @@ export function ShopPage() {
               key={product.id}
               type="button"
               className="glass product-list-card"
-              onMouseEnter={() => preloadRoute("/product")}
-              onTouchStart={() => preloadRoute("/product")}
-              onClick={() => {
+              onClick={(event) => {
                 rememberProducts([product]);
-                navigate(`/product/${product.id}`);
+                openProduct(product.id, event.currentTarget.querySelector("img"));
               }}
             >
               <SmartImage className="product-list-img" src={product.image} alt={productText(product, "name")} width={108} height={108} loading={index === 0 ? "eager" : "lazy"} fetchPriority={index === 0 ? "high" : "auto"} sizes="108px" />
@@ -405,6 +411,16 @@ export function ShopPage() {
               </div>
             </button>
           ))}
+        </div>
+      ) : null}
+
+      {!categoryLoading && total > 0 ? (
+        <div
+          className={`product-pagination-loading${loadingMore ? " is-loading" : ""}`}
+          role={loadingMore ? "status" : undefined}
+          aria-live={loadingMore ? "polite" : undefined}
+        >
+          {loadingMore ? <><LoadingMark /><span>{L("正在加载更多商品", "Loading more products", "Đang tải thêm sản phẩm")}</span></> : null}
         </div>
       ) : null}
 

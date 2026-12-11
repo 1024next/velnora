@@ -24,6 +24,7 @@ The storefront and administrator UIs maintain their own local API types. Endpoin
 | `GET` | `/api/health` | Public | `data: { "ok": true }` |
 | `GET` | `/api/catalog` | Public | Legacy alias; response is wrapped in the standard envelope |
 | `GET` | `/api/products` | Public | `data: { items, total, page, pageSize, hasMore }` |
+| `GET` | `/api/home/featured-products` | Public | Localized list of up to five products marked as featured |
 | `GET` | `/api/products/{id}` | Public | `data` contains one localized product |
 
 ## Customer account and orders
@@ -35,8 +36,11 @@ The storefront and administrator UIs maintain their own local API types. Endpoin
 | `POST` | `/api/auth/logout` | Customer token | `{ "ok": true }` |
 | `GET` | `/api/auth/me` | Customer token | Current customer |
 | `POST` | `/api/orders` | Customer token | Created order (`items`, `contact`) |
+| `GET` | `/api/orders` | Customer token | Current customer's orders |
 | `GET` | `/api/orders/{id}` | Owner only | One customer-owned order |
 | `POST` | `/api/orders/{id}/confirm` | Owner only | Updated order |
+| `POST` | `/api/orders/{id}/cancel` | Owner only | Cancels a pending order and restores reserved stock once; body `{ "reason": "..." }` |
+| `POST` | `/api/orders/{id}/returns` | Owner only | Requests after-sales review for a completed order; body `{ "reason": "..." }` |
 
 ## Reviews and support
 
@@ -52,6 +56,14 @@ The storefront and administrator UIs maintain their own local API types. Endpoin
 
 All `/api/admin/*` data and mutation routes require an administrator token. Login, registration, logout, and identity routes establish or inspect the token.
 
+## Order workflow rules
+
+- Lifecycle is `pending` → `shipped` → `done`, with owner cancellation `pending` → `cancelled`.
+- Cancellation is allowed only before shipment. Stock release and status change happen in one transaction; retrying an already completed cancellation never restores stock twice.
+- Admin shipment requires a carrier and tracking number. Only the customer can confirm receipt.
+- A customer can file one after-sales request after receipt. Admin approval or rejection is a workflow decision only; this development phase does not issue money refunds.
+- The customer's in-app notification feed reflects order, shipment, cancellation, and after-sales state.
+
 | Method | Path | Response |
 | --- | --- | --- |
 | `POST` | `/api/admin/login` | Administrator token and user |
@@ -64,7 +76,8 @@ All `/api/admin/*` data and mutation routes require an administrator token. Logi
 | `PUT` | `/api/admin/products/{id}` | Updated product |
 | `DELETE` | `/api/admin/products/{id}` | `{ "ok": true }` |
 | `GET` | `/api/admin/orders` | Order list |
-| `PATCH` | `/api/admin/orders/{id}` | Updated order; body `{ "status": "pending|shipped|done" }` |
+| `PATCH` | `/api/admin/orders/{id}` | Records shipment; body `{ "status": "shipped", "carrier": "...", "trackingNumber": "..." }` |
+| `POST` | `/api/admin/orders/{id}/return-review` | Updated order; body `{ "decision": "approved|rejected" }` |
 | `PUT` | `/api/admin/shop` | Updated shop settings |
 | `GET` | `/api/admin/users` | Administrator list |
 | `GET` | `/api/admin/reviews` | Review list |

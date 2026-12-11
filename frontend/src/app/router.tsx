@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Navigate, Route, Routes, ScrollRestoration, useLocation } from "react-router-dom";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Navigate, Route, Routes, ScrollRestoration, useLocation, useNavigate, type Location } from "react-router-dom";
 import { useI18n } from "../lib/i18n";
 import { usePageSeo } from "../lib/seo";
 import { HomePage } from "../pages/HomePage";
+import { ProductPage } from "../pages/ProductPage";
 
 const loadAccountPage = () => import("../pages/AccountPage");
 const loadAuthPage = () => import("../pages/AuthPage");
@@ -10,7 +11,6 @@ const loadCartPage = () => import("../pages/CartPage");
 const loadCheckoutPage = () => import("../pages/CheckoutPage");
 const loadNotificationsPage = () => import("../pages/NotificationsPage");
 const loadOrdersPage = () => import("../pages/OrdersPage");
-const loadProductPage = () => import("../pages/ProductPage");
 const loadShopPage = () => import("../pages/ShopPage");
 const loadSupportPage = () => import("../pages/SupportPage");
 const loadServicePolicyPage = () => import("../pages/ServicePolicyPage");
@@ -26,8 +26,7 @@ function preloadLoader(key: string, loader: () => Promise<unknown>) {
 }
 
 export function preloadRoute(path: string) {
-  if (path.startsWith("/product")) preloadLoader("product", loadProductPage);
-  else if (path.startsWith("/shop")) preloadLoader("shop", loadShopPage);
+  if (path.startsWith("/shop")) preloadLoader("shop", loadShopPage);
   else if (path.startsWith("/cart")) preloadLoader("cart", loadCartPage);
   else if (path.startsWith("/checkout")) preloadLoader("checkout", loadCheckoutPage);
   else if (path.startsWith("/account") || path.startsWith("/favorites") || path.startsWith("/address")) {
@@ -48,10 +47,34 @@ const CheckoutPage = lazy(() => loadCheckoutPage().then((m) => ({ default: m.Che
 const NotificationsPage = lazy(() => loadNotificationsPage().then((m) => ({ default: m.NotificationsPage })));
 const OrderDetailPage = lazy(() => loadOrdersPage().then((m) => ({ default: m.OrderDetailPage })));
 const OrdersPage = lazy(() => loadOrdersPage().then((m) => ({ default: m.OrdersPage })));
-const ProductPage = lazy(() => loadProductPage().then((m) => ({ default: m.ProductPage })));
 const ShopPage = lazy(() => loadShopPage().then((m) => ({ default: m.ShopPage })));
 const SupportPage = lazy(() => loadSupportPage().then((m) => ({ default: m.SupportPage })));
 const ServicePolicyPage = lazy(() => loadServicePolicyPage().then((m) => ({ default: m.ServicePolicyPage })));
+
+function ProductOverlayPage() {
+  const navigate = useNavigate();
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+
+  useEffect(() => {
+    document.body.classList.add("product-overlay-open");
+    return () => document.body.classList.remove("product-overlay-open");
+  }, []);
+
+  function closeOverlay() {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 280;
+    window.setTimeout(() => navigate(-1), delay);
+  }
+
+  return (
+    <div className={`product-overlay${closing ? " is-closing" : ""}`} role="dialog" aria-modal="true" aria-label="Product details">
+      <ProductPage onClose={closeOverlay} />
+    </div>
+  );
+}
 
 // Keep history-entry restoration within this app load. A full refresh starts at the top.
 const scrollStorageKey = `velnora-scroll-${Date.now()}`;
@@ -90,7 +113,11 @@ function PrivateRouteSeo() {
 
 export function AppRoutes() {
   const { L } = useI18n();
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const routeState = location.state as { backgroundLocation?: Location } | null;
+  const backgroundLocation = routeState?.backgroundLocation;
+  const pageLocation = backgroundLocation ?? location;
+  const { pathname } = pageLocation;
   const isHome = pathname === "/";
   const isShop = pathname === "/shop";
   const [mountedHome, setMountedHome] = useState(isHome);
@@ -113,7 +140,6 @@ export function AppRoutes() {
 
     const cancelCore = schedule(() => {
       preloadRoute("/shop");
-      preloadRoute("/product");
       preloadRoute("/cart");
       preloadRoute("/account");
     }, 1000);
@@ -135,7 +161,13 @@ export function AppRoutes() {
 
   return (
     <>
-      <ScrollRestoration getKey={(location) => location.key} storageKey={scrollStorageKey} />
+      <ScrollRestoration
+        getKey={(activeLocation) => {
+          const state = activeLocation.state as { backgroundLocation?: Location } | null;
+          return state?.backgroundLocation?.key ?? activeLocation.key;
+        }}
+        storageKey={scrollStorageKey}
+      />
       <PrivateRouteSeo />
       <Suspense
         fallback={
@@ -154,7 +186,7 @@ export function AppRoutes() {
             <ShopPage />
           </div>
         ) : null}
-        <Routes>
+        <Routes location={pageLocation}>
           <Route path="/" element={null} />
           <Route path="/shop" element={null} />
           <Route path="/shop/incense" element={<Navigate to="/shop/scent" replace />} />
@@ -176,6 +208,11 @@ export function AppRoutes() {
           <Route path="/address" element={<AddressPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        {backgroundLocation ? (
+          <Routes location={location}>
+            <Route path="/product/:id" element={<ProductOverlayPage />} />
+          </Routes>
+        ) : null}
       </Suspense>
     </>
   );

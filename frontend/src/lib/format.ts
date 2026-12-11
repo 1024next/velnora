@@ -39,4 +39,5 @@ export const statusLabel: Record<OrderStatus, string> = {
   pending: "待发出",
   shipped: "已发出",
   done: "已完成",
+  cancelled: "已取消",
 };
