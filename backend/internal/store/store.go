@@ -21,6 +21,8 @@ var (
 	ErrNotFound = errors.New("没有找到")
 	ErrStock    = errors.New("库存不够")
 	ErrInvalid  = errors.New("请把内容填完整")
+	ErrCouponUnavailable = errors.New("优惠券不可用或已失效")
+	ErrCouponMinimumSpend = errors.New("订单金额未达到优惠券使用门槛")
 )
 
 const catalogCacheKey = "velnora:catalog:v2"
@@ -63,6 +65,7 @@ type Product struct {
 	Origin           string   `json:"origin"`
 	Scent            string   `json:"scent,omitempty"`
 	Stock            int      `json:"stock"`
+	StockReason      string   `json:"stockReason,omitempty"`
 	Burn             string   `json:"burn,omitempty"`
 	Featured         bool     `json:"featured,omitempty"`
 	PairsWith        string   `json:"pairsWith,omitempty"`
@@ -93,6 +96,43 @@ type Catalog struct {
 	Products []Product `json:"products"`
 }
 
+type InventoryMovement struct {
+	ID              int64  `json:"id"`
+	ProductID       string `json:"productId"`
+	ProductName     string `json:"productName"`
+	Delta           int    `json:"delta"`
+	StockBefore     int    `json:"stockBefore"`
+	StockAfter      int    `json:"stockAfter"`
+	Reason          string `json:"reason"`
+	ReferenceType   string `json:"referenceType,omitempty"`
+	ReferenceID     string `json:"referenceId,omitempty"`
+	ActorType       string `json:"actorType"`
+	ActorID         int64  `json:"actorId"`
+	ActorName       string `json:"actorName"`
+	CreatedAt       string `json:"createdAt"`
+	ProductIDFilter string `json:"-"`
+}
+
+type SentNotification struct {
+	ID             string `json:"id"`
+	TitleZh        string `json:"titleZh"`
+	TitleEn        string `json:"titleEn"`
+	TitleVi        string `json:"titleVi"`
+	BodyZh         string `json:"bodyZh"`
+	BodyEn         string `json:"bodyEn"`
+	BodyVi         string `json:"bodyVi"`
+	Link           string `json:"link"`
+	RecipientCount int    `json:"recipientCount"`
+	CreatedBy      string `json:"createdBy"`
+	CreatedAt      string `json:"createdAt"`
+}
+
+type NotificationRecipient struct {
+	ID       int64  `json:"id"`
+	Nickname string `json:"nickname"`
+	Phone    string `json:"phone"`
+}
+
 type Contact struct {
 	Name    string `json:"name"`
 	Phone   string `json:"phone"`
@@ -119,6 +159,8 @@ type Order struct {
 	ReturnReason   string      `json:"returnReason,omitempty"`
 	Items          []OrderItem `json:"items"`
 	Total          int         `json:"total"`
+	DiscountAmount int        `json:"discountAmount,omitempty"`
+	CouponID       int64      `json:"couponId,omitempty"`
 	Contact        Contact     `json:"contact"`
 	UserID         int64       `json:"-"`
 }
@@ -139,9 +181,12 @@ type Store struct {
 	db    *sql.DB
 	redis *redis.Client
 
-	mu      sync.Mutex
-	catalog Catalog
-	orders  []Order
+	mu                     sync.Mutex
+	catalog                Catalog
+	orders                 []Order
+	inventoryMovements     []InventoryMovement
+	sentNotifications      []SentNotification
+	notificationRecipients map[string][]NotificationRecipient
 }
 
 func Open(cfg Config) (*Store, error) {
@@ -221,5 +266,8 @@ func (s *Store) ensureSchema(ctx context.Context) error {
 	if err := s.ensureCustomerColumns(ctx); err != nil {
 		return err
 	}
-	return s.runMigrations(ctx)
+	if err := s.runMigrations(ctx); err != nil {
+		return err
+	}
+	return s.ensureQueryIndexes(ctx)
 }

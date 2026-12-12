@@ -3,12 +3,17 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { api, type CustomerAccount } from "../api";
 import { L } from "../i18n";
+import type { NotificationRecipient, SentNotification } from "../api";
 
 const customers = ref<CustomerAccount[]>([]);
 const loadingCustomers = ref(false);
 const sending = ref(false);
 const audience = ref<"all" | "selected">("all");
 const customerIds = ref<number[]>([]);
+const history = ref<SentNotification[]>([]);
+const recipients = ref<NotificationRecipient[]>([]);
+const recipientDialog = ref(false);
+const historyLoading = ref(false);
 const form = reactive({
   titleZh: "",
   titleEn: "",
@@ -31,6 +36,18 @@ async function loadCustomers() {
   }
 }
 
+async function loadHistory() {
+  historyLoading.value = true;
+  try { history.value = await api.notificationHistory(); }
+  catch { ElMessage.error(L("加载发送记录失败", "Failed to load notification history")); }
+  finally { historyLoading.value = false; }
+}
+
+async function showRecipients(item: SentNotification) {
+  try { recipients.value = await api.notificationRecipients(item.id); recipientDialog.value = true; }
+  catch { ElMessage.error(L("加载接收对象失败", "Failed to load recipients")); }
+}
+
 async function send() {
   const required = [form.titleZh, form.titleEn, form.titleVi, form.bodyZh, form.bodyEn, form.bodyVi];
   if (required.some((value) => !value.trim())) {
@@ -50,6 +67,7 @@ async function send() {
       customerIds: audience.value === "all" ? [] : customerIds.value,
     });
     ElMessage.success(L(`已发送给 ${result.recipients} 位客户`, `Sent to ${result.recipients} customers`));
+    await loadHistory();
     Object.assign(form, { titleZh: "", titleEn: "", titleVi: "", bodyZh: "", bodyEn: "", bodyVi: "", link: "" });
     customerIds.value = [];
     audience.value = "all";
@@ -60,7 +78,7 @@ async function send() {
   }
 }
 
-onMounted(loadCustomers);
+onMounted(() => { void loadCustomers(); void loadHistory(); });
 </script>
 
 <template>
@@ -153,5 +171,24 @@ onMounted(loadCustomers);
         </div>
       </el-form>
     </el-card>
+    <el-card shadow="never" class="notification-history">
+      <template #header><strong>{{ L("发送历史", "Send history") }}</strong></template>
+      <el-table v-loading="historyLoading" :data="history" empty-text="暂无发送记录">
+        <el-table-column prop="createdAt" :label="L('发送时间', 'Sent at')" min-width="170" />
+        <el-table-column prop="titleZh" :label="L('通知标题', 'Title')" min-width="180" />
+        <el-table-column prop="recipientCount" :label="L('接收人数', 'Recipients')" width="110" />
+        <el-table-column prop="createdBy" :label="L('操作人', 'Sent by')" width="130" />
+        <el-table-column :label="L('接收对象', 'Audience')" width="130">
+          <template #default="{ row }"><el-button link type="primary" @click="showRecipients(row)">{{ L("查看名单", "View list") }}</el-button></template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+    <el-dialog v-model="recipientDialog" :title="L('已发送对象', 'Recipients')" width="min(680px, 94vw)">
+      <el-table :data="recipients" max-height="520" empty-text="暂无接收对象">
+        <el-table-column prop="id" label="ID" width="90" />
+        <el-table-column prop="nickname" :label="L('昵称', 'Nickname')" min-width="150" />
+        <el-table-column prop="phone" :label="L('手机号', 'Phone')" min-width="150" />
+      </el-table>
+    </el-dialog>
   </div>
 </template>

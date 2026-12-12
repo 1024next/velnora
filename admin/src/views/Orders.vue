@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AdminPagination from "../components/AdminPagination.vue";
+import AdminPageToolbar from "../components/AdminPageToolbar.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { ElButton, ElCard, ElMessage, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn } from "element-plus";
 import { api, type Order, type OrderStatus } from "../api";
@@ -91,14 +93,13 @@ onMounted(load);
 
 <template>
   <el-card shadow="never">
-    <div class="page-toolbar">
+    <AdminPageToolbar :refresh="load" :loading="loading">
       <el-radio-group v-model="statusFilter">
         <el-radio-button value="">{{ L("全部订单", "All") }}</el-radio-button>
         <el-radio-button v-for="status in orderStatusFilters" :key="status" :value="status">{{ statusText(status) }}</el-radio-button>
         <el-radio-button value="return_requested">{{ L("待审核售后", "Return review") }}</el-radio-button>
       </el-radio-group>
-      <el-button @click="load">{{ L("刷新", "Refresh") }}</el-button>
-    </div>
+    </AdminPageToolbar>
 
     <el-table :data="paged" v-loading="loading" stripe style="width: 100%">
       <el-table-column prop="id" :label="L('订单号', 'Order ID')" width="140" />
@@ -129,16 +130,7 @@ onMounted(load);
       </el-table-column>
     </el-table>
 
-    <div class="table-pagination">
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        :page-sizes="orderPageSizes"
-        :total="filtered.length"
-        layout="total, sizes, prev, pager, next"
-        background
-      />
-    </div>
+    <AdminPagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[...orderPageSizes]" :total="filtered.length" />
 
     <el-drawer
       v-model="drawerOpen"

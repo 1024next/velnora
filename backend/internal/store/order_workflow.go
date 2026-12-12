@@ -50,8 +50,9 @@ func (s *Store) CancelOrder(orderID string, userID int64, reason string) (Order,
 	}
 	defer tx.Rollback()
 	var owner int64
+	var couponID sql.NullInt64
 	var status string
-	if err := tx.QueryRowContext(ctx, `SELECT IFNULL(user_id,0), status FROM orders WHERE id = ? FOR UPDATE`, orderID).Scan(&owner, &status); errors.Is(err, sql.ErrNoRows) {
+	if err := tx.QueryRowContext(ctx, `SELECT IFNULL(user_id,0), status, coupon_id FROM orders WHERE id = ? FOR UPDATE`, orderID).Scan(&owner, &status, &couponID); errors.Is(err, sql.ErrNoRows) {
 		return Order{}, ErrNotFound
 	} else if err != nil {
 		return Order{}, err
@@ -68,23 +69,25 @@ func (s *Store) CancelOrder(orderID string, userID int64, reason string) (Order,
 	if status != "pending" {
 		return Order{}, ErrOrderTransition
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT product_id, qty FROM order_items WHERE order_id = ?`, orderID)
+	rows, err := tx.QueryContext(ctx, `SELECT oi.product_id, oi.qty, p.stock FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ? FOR UPDATE`, orderID)
 	if err != nil {
 		return Order{}, err
 	}
 	type stockRestore struct {
-		productID string
-		qty       int
+		productID   string
+		qty         int
+		stockBefore int
 	}
 	items := make([]stockRestore, 0)
 	for rows.Next() {
 		var productID string
 		var qty int
-		if err := rows.Scan(&productID, &qty); err != nil {
+		var stockBefore int
+		if err := rows.Scan(&productID, &qty, &stockBefore); err != nil {
 			rows.Close()
 			return Order{}, err
 		}
-		items = append(items, stockRestore{productID: productID, qty: qty})
+		items = append(items, stockRestore{productID: productID, qty: qty, stockBefore: stockBefore})
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -100,6 +103,11 @@ func (s *Store) CancelOrder(orderID string, userID int64, reason string) (Order,
 			args = append(args, item.productID, item.qty)
 			productIDs = append(productIDs, item.productID)
 		}
+		for _, item := range items {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO inventory_movements (product_id, delta, stock_before, stock_after, reason, reference_type, reference_id, actor_type, actor_id, actor_name) VALUES (?, ?, ?, ?, ?, 'order', ?, 'customer', ?, '顾客')`, item.productID, item.qty, item.stockBefore, item.stockBefore+item.qty, "取消订单恢复库存："+reason, orderID, userID); err != nil {
+				return Order{}, err
+			}
+		}
 		args = append(args, productIDs...)
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE products SET stock = stock + CASE id `+strings.Join(cases, " ")+` ELSE 0 END WHERE id IN (`+sqlPlaceholders(len(items))+`)`,
@@ -110,6 +118,11 @@ func (s *Store) CancelOrder(orderID string, userID int64, reason string) (Order,
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE orders SET status = 'cancelled', cancel_reason = ? WHERE id = ? AND status = 'pending'`, reason, orderID); err != nil {
 		return Order{}, err
+	}
+	if couponID.Valid {
+		if _, err := tx.ExecContext(ctx, `UPDATE user_coupons SET status = 'available', order_id = NULL, redeemed_at = NULL WHERE id = ? AND user_id = ? AND status = 'redeemed' AND (expires_at IS NULL OR expires_at > NOW())`, couponID.Int64, userID); err != nil {
+			return Order{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return Order{}, err

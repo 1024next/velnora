@@ -14,7 +14,7 @@ The storefront and administrator UIs maintain their own local API types. Endpoin
 - JSON request bodies are limited to 1 MiB, reject unknown fields, and must contain exactly one JSON value.
 - Customer and administrator credentials use `Authorization: Bearer <token>`.
 - Catalog language is selected with `Accept-Language` or `X-Locale`: `zh`, `en`, or `vi`.
-- Paginated catalog requests accept `page` (default `1`), `pageSize` (default `24`, max `100`), `category`, `q`, and `sort` (`price-asc`, `price-desc`, `stock-desc`).
+- Paginated catalog requests accept `page` (default `1`), `pageSize` (default `24`, max `100`), `category`, `q`, and `sort` (`price-asc`, `price-desc`, `stock-desc`). `excludeFeatured=1` omits home featured products from the general home feed page; category browsing keeps them available.
 - Expected errors use standard HTTP statuses: `400` invalid input, `401` missing or invalid credentials, `403` forbidden action, `404` missing resource, `409` conflict, and `500` unexpected server error.
 
 ## Catalog and products
@@ -37,7 +37,11 @@ The storefront and administrator UIs maintain their own local API types. Endpoin
 | `GET` | `/api/auth/me` | Customer token | Current customer |
 | `GET` | `/api/notifications` | Customer token | Current customer's inbox, including order and administrator messages |
 | `POST` | `/api/notifications/read` | Customer token | Marks one notice or all notices read; body `{ "id": "...", "all": false }` |
-| `POST` | `/api/orders` | Customer token | Created order (`items`, `contact`) |
+| `GET` | `/api/campaigns/welcome` | Public; optional customer token | Welcome campaign and whether the current customer already claimed it |
+| `POST` | `/api/campaigns/welcome/claim` | Customer token | Claims the one-time ¥199−¥20 welcome coupon |
+| `POST` | `/api/campaigns/{activityId}/claim` | Customer token | Claims the five-digit-or-longer numeric activity ID carried through registration |
+| `GET` | `/api/coupons` | Customer token | Current customer's available coupons |
+| `POST` | `/api/orders` | Customer token | Created order (`items`, `contact`, optional `couponId`); validates the threshold and records the discount in the same transaction |
 | `GET` | `/api/orders` | Customer token | Current customer's orders |
 | `GET` | `/api/orders/{id}` | Owner only | One customer-owned order |
 | `POST` | `/api/orders/{id}/confirm` | Owner only | Updated order |
@@ -56,12 +60,13 @@ The storefront and administrator UIs maintain their own local API types. Endpoin
 
 ## Administrator
 
-All `/api/admin/*` data and mutation routes require an administrator token. Login, registration, logout, and identity routes establish or inspect the token.
+All `/api/admin/*` data and mutation routes require an administrator token and role authorization. The first account is the super admin; subsequent accounts can be assigned `admin`, `operator`, or `support`. Role creation and updates are super-admin-only. Registration is open only for the first account and requires a super-admin session thereafter.
 
 ## Order workflow rules
 
 - Lifecycle is `pending` → `shipped` → `done`, with owner cancellation `pending` → `cancelled`.
 - Cancellation is allowed only before shipment. Stock release and status change happen in one transaction; retrying an already completed cancellation never restores stock twice.
+- The welcome coupon is one per customer, gives ¥20 off orders of ¥199 or more, and is validated and redeemed atomically with order creation. Cancelling a pending order restores the coupon if it has not expired.
 - Admin shipment requires a carrier and tracking number. Only the customer can confirm receipt.
 - A customer can file one after-sales request after receipt. Admin approval or rejection is a workflow decision only; this development phase does not issue money refunds.
 - The customer's in-app notification feed reflects order, shipment, cancellation, and after-sales state.
@@ -69,11 +74,20 @@ All `/api/admin/*` data and mutation routes require an administrator token. Logi
 | Method | Path | Response |
 | --- | --- | --- |
 | `POST` | `/api/admin/login` | Administrator token and user |
-| `POST` | `/api/admin/register` | Administrator token and user |
+| `POST` | `/api/admin/register` | Super-admin token required; provisions an account with `admin`, `operator`, or `support` role (never exposes a public sign-up flow) |
 | `POST` | `/api/admin/logout` | `{ "ok": true }` |
 | `GET` | `/api/admin/me` | Current administrator |
-| `POST` | `/api/admin/notifications` | Sends a trilingual in-app notice to all customers or selected customer IDs; returns `{ "recipients": number }` |
+| `POST` | `/api/admin/notifications` | Sends a trilingual in-app notice to all customers or selected customer IDs; returns campaign details and actual recipient count |
+| `GET` | `/api/admin/notifications` | Lists the latest 100 sent in-app notification campaigns, including operator and actual recipient count |
+| `GET` | `/api/admin/notifications/{id}/recipients` | Lists the customers who received a sent campaign |
+| `GET` | `/api/admin/inventory/movements?productId=&limit=` | Lists inventory changes with before/after counts, reason, actor, timestamp, and order reference |
+| `GET` | `/api/admin/reports/operations?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD` | Returns order status, product sales, inventory changes and after-sales summaries for up to 366 days |
+| `GET` | `/api/admin/audit-logs?limit=` | Lists recent sensitive administrator actions; restricted to admin roles |
+| `PUT` | `/api/admin/admins/{id}/role` | Updates an administrator role (`admin`, `operator`, `support`); super admin only |
+| `PATCH` | `/api/admin/reviews/{id}` | Hides or restores a review with a required moderation reason; body `{ "status": "hidden|visible", "reason": "..." }` |
 | `GET` | `/api/admin/catalog` | Full catalog and shop settings |
+| `GET` | `/api/admin/campaigns/welcome` | Admin or super-admin; current newcomer coupon campaign settings |
+| `PUT` | `/api/admin/campaigns/welcome` | Admin or super-admin; saves localized popup copy, spend threshold, discount, schedule and enabled state |
 | `GET` | `/api/admin/products` | Product list |
 | `POST` | `/api/admin/products` | Created product |
 | `PUT` | `/api/admin/products/{id}` | Updated product |

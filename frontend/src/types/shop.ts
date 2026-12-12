@@ -90,7 +90,39 @@ export interface Order {
   returnReason?: string;
   items: OrderItem[];
   total: number;
+  discountAmount?: number;
+  couponId?: number;
   contact: Contact;
+}
+
+export interface CouponCampaign {
+  activityId: number;
+  code: string;
+  titleZh: string;
+  titleEn: string;
+  titleVi: string;
+  descriptionZh: string;
+  descriptionEn: string;
+  descriptionVi: string;
+  minimumSpend: number;
+  discountAmount: number;
+  startsAt: string;
+  endsAt?: string;
+  active: boolean;
+  claimed: boolean;
+  couponId?: number;
+}
+
+export interface UserCoupon {
+  id: number;
+  campaignCode: string;
+  titleZh: string;
+  titleEn: string;
+  titleVi: string;
+  minimumSpend: number;
+  discountAmount: number;
+  expiresAt?: string;
+  status: string;
 }
 
 export interface Review {

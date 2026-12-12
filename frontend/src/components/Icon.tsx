@@ -31,6 +31,7 @@ import {
   Star,
   Store,
   Sun,
+  Ticket,
   User,
   Wind,
   X,
@@ -74,6 +75,7 @@ const icons: Record<string, LucideIcon> = {
   headset: Headset,
   send: Send,
   star: Star,
+  ticket: Ticket,
   close: X,
 };
 

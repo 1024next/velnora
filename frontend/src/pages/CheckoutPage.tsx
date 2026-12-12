@@ -6,10 +6,12 @@ import { StickyPageHeader } from "../components/StickyPageHeader";
 import { formatYuan } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { useShopStore } from "../stores/useShopStore";
+import { couponApi } from "../api";
+import type { UserCoupon } from "../types/shop";
 
 export function CheckoutPage() {
   const navigate = useNavigate();
-  const { t, productText, count, unit, L } = useI18n();
+  const { t, productText, count, unit } = useI18n();
   const location = useLocation();
   const selectedIds = (location.state as { selectedIds?: string[] } | null)?.selectedIds;
   const cart = useShopStore((state) => state.cart);
@@ -18,6 +20,9 @@ export function CheckoutPage() {
   const user = useShopStore((state) => state.user);
   const placeOrder = useShopStore((state) => state.placeOrder);
   const token = useShopStore((state) => state.token);
+  const [coupons, setCoupons] = useState<UserCoupon[]>([]);
+  const [selectedCouponId, setSelectedCouponId] = useState<number | null>(null);
+  const [couponLoadFailed, setCouponLoadFailed] = useState(false);
 
   useEffect(() => {
     if (!token) navigate("/login", { replace: true, state: { from: "/checkout" } });
@@ -36,7 +41,33 @@ export function CheckoutPage() {
     .map((line) => ({ ...line, product: catalog.products.find((product) => product.id === line.productId) }))
     .filter((line) => line.product);
   const total = lines.reduce((sum, line) => sum + (line.product?.price ?? 0) * line.qty, 0);
+  const selectedCoupon = coupons.find((coupon) => coupon.id === selectedCouponId);
+  const discount = selectedCoupon && total >= selectedCoupon.minimumSpend ? Math.min(total, selectedCoupon.discountAmount) : 0;
+  const payable = total - discount;
   const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
+
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    setCoupons([]);
+    setSelectedCouponId(null);
+    setCouponLoadFailed(false);
+    void couponApi.mine(token, controller.signal).then((items) => {
+      if (controller.signal.aborted) return;
+      setCoupons(items);
+    }).catch(() => {
+      if (!controller.signal.aborted) setCouponLoadFailed(true);
+    });
+    return () => controller.abort();
+  }, [token]);
+
+  useEffect(() => {
+    setSelectedCouponId((current) => {
+      const selected = coupons.find((coupon) => coupon.id === current);
+      if (selected && total >= selected.minimumSpend) return selected.id;
+      return coupons.find((coupon) => total >= coupon.minimumSpend)?.id ?? null;
+    });
+  }, [coupons, total]);
 
   async function submit() {
     if (!name.trim() || !place.trim() || phone.replace(/\D/g, "").length < 6) {
@@ -58,14 +89,15 @@ export function CheckoutPage() {
           note: note.trim(),
         },
         selectedIds,
+        selectedCouponId ?? undefined,
       );
       navigate(`/order/${order.id}`);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "";
       setError(
         message.includes("fetch") || message.includes("Network")
-          ? L("服务暂时连不上，订单还在口袋里", "Connection error — your bag is still saved", "Lỗi kết nối — giỏ hàng của bạn vẫn được giữ")
-          : message || L("订单没有提交", "Could not submit order", "Không thể gửi đơn hàng"),
+          ? t("checkout.copy.connectionErrorYourBagIs")
+          : message || t("checkout.copy.couldNotSubmitOrder"),
       );
     } finally {
       setPending(false);
@@ -83,7 +115,7 @@ export function CheckoutPage() {
             <div className="checkout-bar-left">
               <span className="checkout-bar-count">{count(itemCount, "item")}</span>
               <span className="cart-checkout-total">
-                {L("实付", "Total", "Thanh toán")} <b>{formatYuan(total)}</b>
+                {t("checkout.copy.total")} <b>{formatYuan(payable)}</b>
               </span>
             </div>
             {token ? (
@@ -103,7 +135,7 @@ export function CheckoutPage() {
                 className="cart-checkout-btn pressable"
                 onClick={() => navigate("/login", { state: { from: "/checkout" } })}
               >
-                {L("登录后下单", "Sign in to Order", "Đăng nhập để đặt")}
+                {t("checkout.copy.signInToOrder")}
               </button>
             )}
           </div>
@@ -121,17 +153,17 @@ export function CheckoutPage() {
         }}
       >
         <div>
-          <SectionLabel>{L("收货信息", "Shipping Info", "Thông tin nhận hàng")}</SectionLabel>
+          <SectionLabel>{t("checkout.copy.shippingInfo")}</SectionLabel>
           <div className="glass panel-list">
-            <Field label={t("checkout.recipient")} value={name} onChange={setName} placeholder={L("姓名", "Full name", "Họ và tên")} />
-            <Field label={t("checkout.phone")} value={phone} onChange={setPhone} placeholder={L("手机号", "Phone number", "Số điện thoại")} inputMode="tel" />
-            <Row title={t("checkout.address")} sub={place || L("选择收货地址", "Choose a delivery address", "Chọn địa chỉ giao hàng")} chevron onClick={() => navigate("/address", { state: { from: "/checkout" } })} />
+            <Field label={t("checkout.recipient")} value={name} onChange={setName} placeholder={t("checkout.copy.fullName")} />
+            <Field label={t("checkout.phone")} value={phone} onChange={setPhone} placeholder={t("checkout.copy.phoneNumber")} inputMode="tel" />
+            <Row title={t("checkout.address")} sub={place || t("checkout.copy.chooseADeliveryAddress")} chevron onClick={() => navigate("/address", { state: { from: "/checkout" } })} />
             <Field label={t("checkout.note")} value={note} onChange={setNote} placeholder={t("checkout.notePlaceholder")} />
           </div>
         </div>
 
         <div>
-          <SectionLabel>{L("商品清单", "Order Items", "Danh sách sản phẩm")}</SectionLabel>
+          <SectionLabel>{t("checkout.copy.orderItems")}</SectionLabel>
           {lines.length > 0 ? (
             <div className="glass panel-list cart-list">
               {lines.map((line) => (
@@ -150,13 +182,28 @@ export function CheckoutPage() {
         </div>
 
         <div className="glass panel-list">
-          <Row title={L("商品总价", "Subtotal", "Tạm tính")} value={formatYuan(total)} />
-          <Row title={L("配送方式", "Shipping", "Vận chuyển")} value={L("免运费", "Free Shipping", "Miễn phí")} />
-          <Row title={L("发货说明", "Fulfillment", "Giao hàng")} value={L(catalog.shop.shipNote, "Ships within 24–48h globally", "Gửi hàng toàn cầu trong 24–48 giờ")} />
+          <Row title={t("checkout.copy.subtotal")} value={formatYuan(total)} />
+          {couponLoadFailed ? <p className="note checkout-coupon-error">{t("checkout.couponLoadFailed")}</p> : null}
+          {coupons.length > 0 ? (
+            <div className="checkout-coupon-block">
+              <p>{t("checkout.coupon")}</p>
+              {coupons.map((coupon) => {
+                const eligible = total >= coupon.minimumSpend;
+                const active = selectedCouponId === coupon.id;
+                return <button key={coupon.id} type="button" className={`checkout-coupon-option${active ? " selected" : ""}${eligible ? "" : " disabled"}`} disabled={!eligible} onClick={() => setSelectedCouponId(active ? null : coupon.id)}>
+                  <span><strong>{formatYuan(coupon.discountAmount)}</strong><small>{eligible ? t("campaign.minimumSpend", { amount: coupon.minimumSpend }) : t("checkout.couponUnavailable")}</small></span>
+                  <span className="checkout-coupon-check">{active ? "✓" : "○"}</span>
+                </button>;
+              })}
+            </div>
+          ) : null}
+          {discount > 0 ? <Row title={t("checkout.discount")} value={`−${formatYuan(discount)}`} /> : null}
+          <Row title={t("checkout.copy.shipping")} value={t("checkout.copy.freeShipping")} />
+          <Row title={t("checkout.copy.fulfillment")} value={catalog.shop.shipNote || t("checkout.copy.fallbackShippingNote")} />
           <Row
             icon="package"
-            title={L("配送与售后政策", "Shipping & returns policy", "Chính sách vận chuyển & đổi trả")}
-            sub={L("查看配送说明与问题处理方式", "Delivery details and help with order issues", "Thông tin giao hàng và hỗ trợ đơn hàng")}
+            title={t("checkout.copy.shippingReturnsPolicy")}
+            sub={t("checkout.copy.deliveryDetailsAndHelpWith")}
             chevron
             onClick={() => navigate("/service-policy")}
           />
@@ -164,11 +211,7 @@ export function CheckoutPage() {
 
         {!token ? (
           <p className="note">
-            {L(
-              "下单需要先登录账号，登录后口袋里的商品会保留。",
-              "Please sign in to place your order. Items in your bag will be kept.",
-              "Vui lòng đăng nhập để đặt hàng. Giỏ hàng của bạn sẽ được giữ nguyên.",
-            )}
+            {t("checkout.copy.pleaseSignInToPlace")}
           </p>
         ) : null}
         {error ? <p className="form-error">{error}</p> : null}

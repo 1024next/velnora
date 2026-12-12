@@ -6,8 +6,11 @@ import { HomePage } from "../pages/HomePage";
 import { ProductPage } from "../pages/ProductPage";
 
 const loadAccountPage = () => import("../pages/AccountPage");
+const loadAddressPage = () => import("../pages/AddressPage");
+const loadFavoritesPage = () => import("../pages/FavoritesPage");
 const loadAuthPage = () => import("../pages/AuthPage");
 const loadCartPage = () => import("../pages/CartPage");
+const loadCouponsPage = () => import("../pages/CouponsPage");
 const loadCheckoutPage = () => import("../pages/CheckoutPage");
 const loadNotificationsPage = () => import("../pages/NotificationsPage");
 const loadOrdersPage = () => import("../pages/OrdersPage");
@@ -28,21 +31,27 @@ function preloadLoader(key: string, loader: () => Promise<unknown>) {
 export function preloadRoute(path: string) {
   if (path.startsWith("/shop")) preloadLoader("shop", loadShopPage);
   else if (path.startsWith("/cart")) preloadLoader("cart", loadCartPage);
+  else if (path.startsWith("/coupons")) preloadLoader("coupons", loadCouponsPage);
   else if (path.startsWith("/checkout")) preloadLoader("checkout", loadCheckoutPage);
-  else if (path.startsWith("/account") || path.startsWith("/favorites") || path.startsWith("/address")) {
+  else if (path.startsWith("/account")) {
     preloadLoader("account", loadAccountPage);
+  } else if (path.startsWith("/favorites")) {
+    preloadLoader("favorites", loadFavoritesPage);
+  } else if (path.startsWith("/address")) {
+    preloadLoader("address", loadAddressPage);
   } else if (path.startsWith("/order")) preloadLoader("orders", loadOrdersPage);
-  else if (path.startsWith("/login")) preloadLoader("auth", loadAuthPage);
+  else if (path.startsWith("/login") || path.startsWith("/register")) preloadLoader("auth", loadAuthPage);
   else if (path.startsWith("/notifications")) preloadLoader("notifications", loadNotificationsPage);
   else if (path.startsWith("/support")) preloadLoader("support", loadSupportPage);
   else if (path.startsWith("/service-policy")) preloadLoader("service-policy", loadServicePolicyPage);
 }
 
 const AccountPage = lazy(() => loadAccountPage().then((m) => ({ default: m.AccountPage })));
-const AddressPage = lazy(() => loadAccountPage().then((m) => ({ default: m.AddressPage })));
-const FavoritesPage = lazy(() => loadAccountPage().then((m) => ({ default: m.FavoritesPage })));
+const AddressPage = lazy(() => loadAddressPage().then((m) => ({ default: m.AddressPage })));
+const FavoritesPage = lazy(() => loadFavoritesPage().then((m) => ({ default: m.FavoritesPage })));
 const AuthPage = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthPage })));
 const CartPage = lazy(() => loadCartPage().then((m) => ({ default: m.CartPage })));
+const CouponsPage = lazy(() => loadCouponsPage().then((m) => ({ default: m.CouponsPage })));
 const CheckoutPage = lazy(() => loadCheckoutPage().then((m) => ({ default: m.CheckoutPage })));
 const NotificationsPage = lazy(() => loadNotificationsPage().then((m) => ({ default: m.NotificationsPage })));
 const OrderDetailPage = lazy(() => loadOrdersPage().then((m) => ({ default: m.OrderDetailPage })));
@@ -80,20 +89,20 @@ function ProductOverlayPage() {
 const scrollStorageKey = `velnora-scroll-${Date.now()}`;
 
 function PrivateRouteSeoInner({ pathname }: { pathname: string }) {
-  const { locale, L } = useI18n();
+  const { locale, t } = useI18n();
   const label = pathname.startsWith("/cart")
-    ? L("购物袋", "Cart", "Giỏ hàng")
+    ? t("router.copy.cart")
     : pathname.startsWith("/checkout")
-      ? L("结算", "Checkout", "Thanh toán")
+      ? t("router.copy.checkout")
       : pathname.startsWith("/order")
-        ? L("订单", "Orders", "Đơn hàng")
-        : pathname.startsWith("/login")
-          ? L("登录", "Sign In", "Đăng nhập")
+        ? t("router.copy.orders")
+        : pathname.startsWith("/login") || pathname.startsWith("/register")
+          ? t("router.copy.signIn")
           : pathname.startsWith("/support")
-            ? L("在线客服", "Support", "Hỗ trợ")
+            ? t("router.copy.support")
             : pathname.startsWith("/service-policy")
-              ? L("配送与售后", "Shipping & Returns", "Vận chuyển & hậu mãi")
-            : L("个人中心", "Account", "Tài khoản");
+              ? t("router.copy.shippingReturns")
+            : t("router.copy.account");
 
   usePageSeo({
     title: `${label} — Velnora`,
@@ -112,7 +121,7 @@ function PrivateRouteSeo() {
 }
 
 export function AppRoutes() {
-  const { L } = useI18n();
+  const { t } = useI18n();
   const location = useLocation();
   const routeState = location.state as { backgroundLocation?: Location } | null;
   const backgroundLocation = routeState?.backgroundLocation;
@@ -172,7 +181,7 @@ export function AppRoutes() {
       <Suspense
         fallback={
           <div className="route-loading" role="status">
-            {L("正在打开…", "Loading…", "Đang mở…")}
+            {t("router.copy.loading")}
           </div>
         }
       >
@@ -196,9 +205,11 @@ export function AppRoutes() {
           <Route path="/shop/:category" element={<ShopPage />} />
           <Route path="/product/:id" element={<ProductPage />} />
           <Route path="/cart" element={<CartPage />} />
+      <Route path="/coupons" element={<CouponsPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/account" element={<AccountPage />} />
           <Route path="/login" element={<AuthPage />} />
+          <Route path="/register" element={<AuthPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/support" element={<SupportPage />} />
           <Route path="/service-policy" element={<ServicePolicyPage />} />

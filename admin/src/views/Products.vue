@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import AdminPagination from "../components/AdminPagination.vue";
+import AdminPageToolbar from "../components/AdminPageToolbar.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElButton, ElCard, ElImage, ElInput, ElMessage, ElOption, ElSelect, ElTable, ElTableColumn } from "element-plus";
 import { Plus, Search } from "@element-plus/icons-vue";
-import { api, categories, type Product } from "../api";
+import { api, categories, type InventoryMovement, type Product } from "../api";
 import { catText, L, locale } from "../i18n";
 import ProductEdit from "./ProductEdit.vue";
 
@@ -17,6 +19,17 @@ const keyword = ref("");
 const category = ref("");
 const page = ref(1);
 const pageSize = ref(20);
+const inventoryOpen = ref(false);
+const inventoryLoading = ref(false);
+const movements = ref<InventoryMovement[]>([]);
+
+async function showInventory() {
+  inventoryOpen.value = true;
+  inventoryLoading.value = true;
+  try { movements.value = await api.inventoryMovements(); }
+  catch (cause) { ElMessage.error(cause instanceof Error ? cause.message : L("加载库存流水失败", "Failed to load inventory movements")); }
+  finally { inventoryLoading.value = false; }
+}
 
 watch([keyword, category, pageSize], () => {
   page.value = 1;
@@ -106,7 +119,7 @@ onMounted(load);
     </div>
 
     <el-card shadow="never">
-      <div class="page-toolbar">
+      <AdminPageToolbar>
         <div class="page-filters">
           <el-input
             v-model="keyword"
@@ -119,10 +132,11 @@ onMounted(load);
             <el-option v-for="item in categories" :key="item.id" :label="catText(item.id)" :value="item.id" />
           </el-select>
         </div>
-        <el-button type="primary" :icon="Plus" @click="openEditor()">
-          {{ L("新增商品", "New Product") }}
-        </el-button>
-      </div>
+        <template #actions>
+          <el-button @click="showInventory">{{ L("库存流水", "Inventory log") }}</el-button>
+          <el-button type="primary" :icon="Plus" @click="openEditor()">{{ L("新增商品", "New Product") }}</el-button>
+        </template>
+      </AdminPageToolbar>
 
       <el-table :data="paged" v-loading="loading" stripe style="width: 100%">
         <el-table-column :label="L('图片', 'Image')" width="76">
@@ -178,16 +192,7 @@ onMounted(load);
         </el-table-column>
       </el-table>
 
-      <div class="table-pagination">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="filtered.length"
-          layout="total, sizes, prev, pager, next"
-          background
-        />
-      </div>
+      <AdminPagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10, 20, 50, 100]" :total="filtered.length" />
     </el-card>
 
     <el-dialog
@@ -207,6 +212,17 @@ onMounted(load);
         @cancel="closeEditor"
         @saved="savedEditor"
       />
+    </el-dialog>
+    <el-dialog v-model="inventoryOpen" :title="L('库存流水', 'Inventory movements')" width="min(1050px, calc(100vw - 32px))">
+      <el-table :data="movements" v-loading="inventoryLoading" max-height="65vh" empty-text="暂无库存流水">
+        <el-table-column prop="createdAt" :label="L('时间', 'Time')" min-width="170" />
+        <el-table-column prop="productName" :label="L('商品', 'Product')" min-width="150" />
+        <el-table-column :label="L('变更', 'Change')" width="90"><template #default="{row}">{{ row.delta > 0 ? `+${row.delta}` : row.delta }}</template></el-table-column>
+        <el-table-column :label="L('库存变化', 'Stock')" width="120"><template #default="{row}">{{ row.stockBefore }} → {{ row.stockAfter }}</template></el-table-column>
+        <el-table-column prop="reason" :label="L('原因', 'Reason')" min-width="200" />
+        <el-table-column prop="actorName" :label="L('操作人', 'Operator')" width="130" />
+        <el-table-column prop="referenceId" :label="L('关联订单', 'Reference')" width="150" />
+      </el-table>
     </el-dialog>
   </div>
 </template>

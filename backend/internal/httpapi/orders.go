@@ -18,7 +18,7 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 		writeTokenError(w, r)
 		return
 	}
-	order, err := s.store.CreateOrder(body.Items, body.Contact, user.ID)
+	order, err := s.store.CreateOrder(body.Items, body.Contact, user.ID, body.CouponID)
 	if err != nil {
 		writeStoreError(w, r, err)
 		return

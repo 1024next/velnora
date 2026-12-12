@@ -34,6 +34,38 @@ func (s *Store) ensureFeaturedProductIndex(ctx context.Context) error {
 	return err
 }
 
+// ensureQueryIndexes adds composite indexes for the current read paths while
+// remaining safe to call on databases that were provisioned before them.
+func (s *Store) ensureQueryIndexes(ctx context.Context) error {
+	indexes := []struct {
+		table string
+		name  string
+		ddl   string
+	}{
+		{"orders", "idx_orders_status_id", `ALTER TABLE orders ADD INDEX idx_orders_status_id (status, id)`},
+		{"orders", "idx_orders_user_created", `ALTER TABLE orders ADD INDEX idx_orders_user_created (user_id, created_at)`},
+		{"order_items", "idx_order_items_order_product_qty", `ALTER TABLE order_items ADD INDEX idx_order_items_order_product_qty (order_id, product_id, qty)`},
+		{"product_reviews", "idx_reviews_status_product_rating", `ALTER TABLE product_reviews ADD INDEX idx_reviews_status_product_rating (status, product_id, rating)`},
+		{"user_notices", "idx_user_notices_user_created", `ALTER TABLE user_notices ADD INDEX idx_user_notices_user_created (user_id, created_at)`},
+	}
+	for _, index := range indexes {
+		var count int
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+			index.table, index.name,
+		).Scan(&count); err != nil {
+			return err
+		}
+		if count > 0 {
+			continue
+		}
+		if _, err := s.db.ExecContext(ctx, index.ddl); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ensureProductColumns adds multi-image, English i18n, and SEO columns to existing MySQL databases.
 func (s *Store) ensureProductColumns(ctx context.Context) error {
 	productCols := []struct {

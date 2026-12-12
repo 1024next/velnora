@@ -365,10 +365,12 @@ export function Sheet({
   title,
   onClose,
   children,
+  className,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  className?: string;
 }) {
   const { t } = useI18n();
   const [closing, setClosing] = useState(false);
@@ -397,7 +399,7 @@ export function Sheet({
   return createPortal(
     <div className={cx("scrim", closing && "is-closing")} onClick={triggerClose} role="presentation">
       <div
-        className={cx("glass", "sheet", closing && "is-closing")}
+        className={cx("glass", "sheet", className, closing && "is-closing")}
         role="dialog"
         aria-modal="true"
         aria-label={title}

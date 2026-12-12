@@ -6,6 +6,12 @@ import type { Locale } from "../lib/i18n";
 import type { Address, CartLine, Catalog, Contact, CustomerUser, Notice, Order, Product } from "../types/shop";
 
 let catalogRequestVersion = 0;
+let ordersRequestVersion = 0;
+let noticesRequestVersion = 0;
+let cartSyncVersion = 0;
+let favoritesSyncVersion = 0;
+let cartSyncQueue = Promise.resolve();
+let favoritesSyncQueue = Promise.resolve();
 
 interface ShopState {
   catalog: Catalog;
@@ -20,6 +26,10 @@ interface ShopState {
   address: Address | null;
   addresses: Address[];
   notices: Notice[];
+  ordersLoading: boolean;
+  ordersError: boolean;
+  noticesLoading: boolean;
+  noticesError: boolean;
   token: string;
   user: CustomerUser | null;
   locale: Locale;
@@ -29,6 +39,8 @@ interface ShopState {
   ensureProduct: (productId: string) => Promise<Product | null>;
   refreshOrders: () => Promise<void>;
   refreshNotices: () => Promise<void>;
+  markNoticeRead: (id: string) => Promise<void>;
+  markAllNoticesRead: () => Promise<void>;
   refreshPrivate: () => Promise<void>;
   refreshMe: () => Promise<void>;
   updateProfile: (nickname: string, phone: string, password: string) => Promise<CustomerUser>;
@@ -40,7 +52,7 @@ interface ShopState {
   toggleFavorite: (productId: string) => void;
   saveAddress: (address: Address) => Promise<void>;
   selectAddress: (address: Address) => void;
-  placeOrder: (contact: Contact, productIds?: string[]) => Promise<Order>;
+  placeOrder: (contact: Contact, productIds?: string[], couponId?: number) => Promise<Order>;
   confirmReceipt: (orderId: string) => Promise<void>;
   cancelOrder: (orderId: string, reason: string) => Promise<void>;
   requestReturn: (orderId: string, reason: string) => Promise<void>;
@@ -76,6 +88,21 @@ const emptyCatalog: Catalog = {
   products: [],
 };
 
+function emptyCustomerData() {
+  return {
+    orders: [] as Order[],
+    cart: [] as CartLine[],
+    favorites: [] as string[],
+    address: null as Address | null,
+    addresses: [] as Address[],
+    notices: [] as Notice[],
+    ordersLoading: false,
+    ordersError: false,
+    noticesLoading: false,
+    noticesError: false,
+  };
+}
+
 export const useShopStore = create<ShopState>()(
   persist(
     (set, get) => ({
@@ -91,6 +118,10 @@ export const useShopStore = create<ShopState>()(
       address: null,
       addresses: [],
       notices: [],
+      ordersLoading: false,
+      ordersError: false,
+      noticesLoading: false,
+      noticesError: false,
       token: "",
       user: null,
       locale: initialLocale,
@@ -108,11 +139,26 @@ export const useShopStore = create<ShopState>()(
       refreshCatalog: async () => {
         const requestVersion = ++catalogRequestVersion;
         set({ catalogLoading: true, catalogLoadingMore: false, catalogPage: 1, catalogHasMore: false });
+        const locale = get().locale;
         try {
-          const locale = get().locale;
-          const [data, featuredProducts, shop] = await Promise.all([
-            catalogApi.products({ page: 1, pageSize: 24, sort: "default" }, locale),
-            catalogApi.featuredProducts(locale).catch(() => null),
+          const featuredRequest = catalogApi.featuredProducts(locale).then((featuredProducts) => {
+            if (requestVersion === catalogRequestVersion && Array.isArray(featuredProducts)) {
+              set({ featuredProducts });
+            }
+            return featuredProducts;
+          }).catch(() => null);
+          // Give the home hero a short head start, but don't let a slow featured
+          // endpoint hold the product listing hostage.
+          await Promise.race([
+            featuredRequest,
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 800)),
+          ]);
+          if (requestVersion !== catalogRequestVersion) return;
+
+          // Load the product listing after the hero gets a brief head start so
+          // the visible storefront can paint progressively.
+          const [data, shop] = await Promise.all([
+            catalogApi.products({ page: 1, pageSize: 24, sort: "default", excludeFeatured: true }, locale),
             catalogApi.shop(locale).catch(() => null),
           ]);
           if (requestVersion !== catalogRequestVersion) return;
@@ -124,7 +170,6 @@ export const useShopStore = create<ShopState>()(
             }));
           }
           set((state) => ({
-            ...(Array.isArray(featuredProducts) ? { featuredProducts } : {}),
             ...(shop ? { catalog: { ...state.catalog, shop } } : {}),
           }));
         } catch {
@@ -191,29 +236,56 @@ export const useShopStore = create<ShopState>()(
       refreshOrders: async () => {
         const token = get().token;
         if (!token) return;
+        const requestVersion = ++ordersRequestVersion;
+        set({ ordersLoading: true, ordersError: false });
         try {
           const remote = await orderApi.list(token);
+          if (requestVersion !== ordersRequestVersion || get().token !== token) return;
           if (Array.isArray(remote)) set({ orders: remote });
         } catch {
-          /* keep the orders already on this device */
+          if (requestVersion === ordersRequestVersion && get().token === token) set({ ordersError: true });
+        } finally {
+          if (requestVersion === ordersRequestVersion && get().token === token) set({ ordersLoading: false });
         }
       },
 
       refreshNotices: async () => {
         const token = get().token;
         if (!token) return;
+        const requestVersion = ++noticesRequestVersion;
+        set({ noticesLoading: true, noticesError: false });
         try {
           const notices = await accountApi.notices(token);
+          if (requestVersion !== noticesRequestVersion || get().token !== token) return;
           if (Array.isArray(notices)) set({ notices });
         } catch {
-          /* keep the notices already on this device */
+          if (requestVersion === noticesRequestVersion && get().token === token) set({ noticesError: true });
+        } finally {
+          if (requestVersion === noticesRequestVersion && get().token === token) set({ noticesLoading: false });
         }
+      },
+
+      markNoticeRead: async (id) => {
+        const token=get().token;if(!token) return;
+        await accountApi.readNotices(token,{id});
+        if (get().token !== token) return;
+        set((state)=>({notices:state.notices.map((notice)=>notice.id===id?{...notice,read:true}:notice)}));
+      },
+
+      markAllNoticesRead: async () => {
+        const token=get().token;if(!token) return;
+        await accountApi.readNotices(token,{all:true});
+        if (get().token !== token) return;
+        set((state)=>({notices:state.notices.map((notice)=>({...notice,read:true}))}));
       },
 
       refreshPrivate: async () => {
         const token = get().token;
         if (!token) return;
-        await Promise.all([get().refreshOrders(), get().refreshNotices(), pullCommerce(get, set, token)]);
+        // Phase account sync: load the information used by visible account pages
+        // first, then hydrate cart, addresses and favorites.
+        await Promise.all([get().refreshOrders(), get().refreshNotices()]);
+        if (get().token === token) await pullCommerce(get, set, token);
       },
 
       refreshMe: async () => {
@@ -221,10 +293,12 @@ export const useShopStore = create<ShopState>()(
         if (!token) return;
         try {
           const user = await customerAuthApi.me(token);
-          set({ user });
+          if (get().token === token) set({ user });
         } catch (error) {
-          if (error instanceof ApiError && error.code === API_ERROR_CODES.TOKEN_INVALID) {
-            set({ token: "", user: null, orders: [], cart: [], favorites: [], address: null, addresses: [], notices: [] });
+          if (get().token === token && error instanceof ApiError && error.code === API_ERROR_CODES.TOKEN_INVALID) {
+            ordersRequestVersion += 1;
+            noticesRequestVersion += 1;
+            set({ token: "", user: null, ...emptyCustomerData() });
           }
           /* keep cached session offline */
         }
@@ -232,14 +306,30 @@ export const useShopStore = create<ShopState>()(
 
       login: async (phone, password) => {
         const data = await customerAuthApi.login(phone, password);
-        set({ token: data.token, user: data.user });
+        if (get().token) {
+          ordersRequestVersion += 1;
+          noticesRequestVersion += 1;
+          cartSyncVersion += 1;
+          favoritesSyncVersion += 1;
+          set({ token: data.token, user: data.user, ...emptyCustomerData() });
+        } else {
+          set({ token: data.token, user: data.user, orders: [], notices: [], ordersLoading: false, ordersError: false, noticesLoading: false, noticesError: false });
+        }
         void get().refreshPrivate();
         return data.user;
       },
 
       register: async (phone, password, nickname) => {
         const data = await customerAuthApi.register(phone, password, nickname);
-        set({ token: data.token, user: data.user });
+        if (get().token) {
+          ordersRequestVersion += 1;
+          noticesRequestVersion += 1;
+          cartSyncVersion += 1;
+          favoritesSyncVersion += 1;
+          set({ token: data.token, user: data.user, ...emptyCustomerData() });
+        } else {
+          set({ token: data.token, user: data.user, orders: [], notices: [], ordersLoading: false, ordersError: false, noticesLoading: false, noticesError: false });
+        }
         void get().refreshPrivate();
         return data.user;
       },
@@ -248,13 +338,18 @@ export const useShopStore = create<ShopState>()(
         const token = get().token;
         if (!token) throw new Error("请先登录");
         const user = await accountApi.updateProfile(token, { nickname, phone, password });
+        if (get().token !== token) throw new Error("登录状态已变化，请重新登录");
         set({ user });
         return user;
       },
 
       logout: async () => {
         const token = get().token;
-        set({ token: "", user: null, orders: [] });
+        ordersRequestVersion += 1;
+        noticesRequestVersion += 1;
+        cartSyncVersion += 1;
+        favoritesSyncVersion += 1;
+        set({ token: "", user: null, ...emptyCustomerData() });
         if (!token) return;
         try {
           await customerAuthApi.logout(token);
@@ -298,6 +393,7 @@ export const useShopStore = create<ShopState>()(
         const token = get().token;
         if (!token) throw new Error("请先登录");
         const data = await orderApi.confirmReceipt(orderId, token);
+        if (get().token !== token) throw new Error("登录状态已变化，请重新登录");
         set((state) => ({ orders: state.orders.map((order) => order.id === orderId ? data : order) }));
         void get().refreshNotices();
       },
@@ -306,6 +402,7 @@ export const useShopStore = create<ShopState>()(
         const token = get().token;
         if (!token) throw new Error("请先登录");
         const data = await orderApi.cancel(orderId, reason, token);
+        if (get().token !== token) throw new Error("登录状态已变化，请重新登录");
         set((state) => ({ orders: state.orders.map((order) => order.id === orderId ? data : order) }));
         void get().refreshCatalog();
         void get().refreshNotices();
@@ -315,6 +412,7 @@ export const useShopStore = create<ShopState>()(
         const token = get().token;
         if (!token) throw new Error("请先登录");
         const data = await orderApi.requestReturn(orderId, reason, token);
+        if (get().token !== token) throw new Error("登录状态已变化，请重新登录");
         set((state) => ({ orders: state.orders.map((order) => order.id === orderId ? data : order) }));
         void get().refreshNotices();
       },
@@ -337,6 +435,7 @@ export const useShopStore = create<ShopState>()(
           return;
         }
         const saved = await accountApi.saveAddress(token, address);
+        if (get().token !== token) throw new Error("登录状态已变化，请重新登录");
         set((state) => {
           const addresses = state.addresses.some((item) => item.id === saved.id)
             ? state.addresses.map((item) => (item.id === saved.id ? saved : item))
@@ -349,7 +448,7 @@ export const useShopStore = create<ShopState>()(
         set({ address: { ...address, default: true } });
         const token = get().token;
         if (token && address.id && /^\d+$/.test(address.id)) {
-          void accountApi.setDefaultAddress(token, address.id);
+          void accountApi.setDefaultAddress(token, address.id).catch(() => {});
         }
       },
 
@@ -359,12 +458,11 @@ export const useShopStore = create<ShopState>()(
             ? state.favorites.filter((id) => id !== productId)
             : [productId, ...state.favorites],
         }));
-        const token = get().token;
-        if (token) void accountApi.saveFavorites(token, get().favorites);
+        pushFavorites(get);
       },
 
-      placeOrder: async (contact, productIds) => {
-        const { cart, orders, refreshCatalog, token } = get();
+      placeOrder: async (contact, productIds, couponId) => {
+        const { cart, refreshCatalog, token } = get();
         if (!token) throw new Error("请先登录再下单");
         const selected = productIds && productIds.length > 0 ? new Set(productIds) : null;
         const itemsToOrder = selected ? cart.filter((line) => selected.has(line.productId)) : cart;
@@ -372,25 +470,35 @@ export const useShopStore = create<ShopState>()(
           itemsToOrder.map((line) => ({ productId: line.productId, qty: line.qty })),
           contact,
           token,
+          couponId,
         );
-        const currentAddress = get().address;
+        if (get().token !== token) throw new Error("登录状态已变化，请重新确认订单");
+        const currentState = get();
+        const currentAddress = currentState.address;
         const addressId = currentAddress?.id ?? (currentAddress ? "legacy-default" : crypto.randomUUID());
         const savedAddress = { id: addressId, name: contact.name, phone: contact.phone, address: contact.address };
-        const currentAddresses = get().addresses.length > 0
-          ? get().addresses
+        const currentAddresses = currentState.addresses.length > 0
+          ? currentState.addresses
           : currentAddress ? [{ ...currentAddress, id: addressId }] : [];
         const addresses = currentAddresses.some((item) => item.id === addressId)
           ? currentAddresses.map((item) => item.id === addressId ? savedAddress : item)
           : [...currentAddresses, savedAddress];
+        const purchasedQty = new Map(itemsToOrder.map((line) => [line.productId, line.qty]));
+        const remainingCart = currentState.cart.flatMap((line) => {
+          const qty = line.qty - (purchasedQty.get(line.productId) ?? 0);
+          return qty > 0 ? [{ ...line, qty }] : [];
+        });
         set({
-          orders: [data, ...orders.filter((order) => order.id !== data.id)],
-          cart: selected ? cart.filter((line) => !selected.has(line.productId)) : [],
+          orders: [data, ...currentState.orders.filter((order) => order.id !== data.id)],
+          cart: remainingCart,
           address: savedAddress,
           addresses,
         });
         void refreshCatalog();
         void pushCart(get);
-        if (token) void accountApi.saveAddress(token, savedAddress).then((saved) => set({ address: saved }));
+        if (token) void accountApi.saveAddress(token, savedAddress).then((saved) => {
+          if (get().token === token) set({ address: saved });
+        }).catch(() => {});
         return data;
       },
     }),
@@ -415,6 +523,10 @@ export const useShopStore = create<ShopState>()(
           token: "",
           user: null,
           notices: [],
+          ordersLoading: false,
+          ordersError: false,
+          noticesLoading: false,
+          noticesError: false,
           locale: saved.locale ?? initialLocale,
         };
       },
@@ -444,42 +556,65 @@ export const useShopStore = create<ShopState>()(
 function pushCart(get: () => { token: string; cart: CartLine[] }) {
   const token = get().token;
   if (!token) return;
-  void accountApi.saveCart(token, get().cart);
+  const version = ++cartSyncVersion;
+  cartSyncQueue = cartSyncQueue.catch(() => {}).then(async () => {
+    if (version !== cartSyncVersion || get().token !== token) return;
+    await accountApi.saveCart(token, get().cart);
+  }).catch(() => {});
+}
+
+function pushFavorites(get: () => { token: string; favorites: string[] }) {
+  const token = get().token;
+  if (!token) return;
+  const version = ++favoritesSyncVersion;
+  favoritesSyncQueue = favoritesSyncQueue.catch(() => {}).then(async () => {
+    if (version !== favoritesSyncVersion || get().token !== token) return;
+    await accountApi.saveFavorites(token, get().favorites);
+  }).catch(() => {});
 }
 
 async function pullCommerce(
-  get: () => { cart: CartLine[]; favorites: string[]; addresses: Address[]; address: Address | null },
+  get: () => { token: string; cart: CartLine[]; favorites: string[]; addresses: Address[]; address: Address | null },
   set: (partial: Partial<{ cart: CartLine[]; favorites: string[]; addresses: Address[]; address: Address | null }>) => void,
   token: string,
 ) {
   try {
+    const cartVersionAtStart = cartSyncVersion;
+    const favoritesVersionAtStart = favoritesSyncVersion;
     const [remoteAddresses, remoteFavorites, remoteCart] = await Promise.all([
       accountApi.addresses(token),
       accountApi.favorites(token),
       accountApi.cart(token),
     ]);
+    if (get().token !== token) return;
     let addresses = Array.isArray(remoteAddresses) ? remoteAddresses : [];
     if (addresses.length === 0) {
       const current = get().address;
       const local = get().addresses.length > 0 ? get().addresses : current ? [current] : [];
       for (const item of local) {
+        if (get().token !== token) return;
         addresses.push(await accountApi.saveAddress(token, item));
       }
     }
     const favorites = [...new Set([...(Array.isArray(remoteFavorites) ? remoteFavorites : []), ...get().favorites])];
     if (favorites.join("\n") !== (remoteFavorites ?? []).join("\n")) {
       await accountApi.saveFavorites(token, favorites);
+      if (get().token !== token) return;
     }
     const cart = mergeCart(get().cart, Array.isArray(remoteCart) ? remoteCart : []);
     if (JSON.stringify(cart) !== JSON.stringify(remoteCart ?? [])) {
       await accountApi.saveCart(token, cart);
+      if (get().token !== token) return;
     }
+    const latest = get();
     set({
       addresses,
-      address: addresses.find((item) => item.default) ?? addresses[0] ?? null,
-      favorites,
-      cart,
+      address: latest.address ?? addresses.find((item) => item.default) ?? addresses[0] ?? null,
+      favorites: [...new Set([...favorites, ...latest.favorites])],
+      cart: mergeCart(latest.cart, cart),
     });
+    if (cartSyncVersion !== cartVersionAtStart) pushCart(get);
+    if (favoritesSyncVersion !== favoritesVersionAtStart) pushFavorites(get);
   } catch {
     /* keep this device's copy when the account sync fails */
   }

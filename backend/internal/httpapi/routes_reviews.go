@@ -8,4 +8,5 @@ func (s *Server) registerReviewRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/products/{id}/reviews", s.addProductReview)
 	mux.HandleFunc("GET /api/admin/reviews", s.admin(s.adminReviews))
 	mux.HandleFunc("DELETE /api/admin/reviews/{id}", s.admin(s.adminDeleteReview))
+	mux.HandleFunc("PATCH /api/admin/reviews/{id}", s.admin(s.adminModerateReview))
 }

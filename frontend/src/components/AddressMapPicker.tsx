@@ -25,7 +25,7 @@ function Recenter({ position }: { position: LatLngExpression }) {
 }
 
 export function AddressMapPicker({ onAddress }: { onAddress: (address: string) => void }) {
-  const { L: text } = useI18n();
+  const { t } = useI18n();
   const [position, setPosition] = useState<[number, number]>([21.0285, 105.8542]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -41,7 +41,7 @@ export function AddressMapPicker({ onAddress }: { onAddress: (address: string) =
       if (!data.display_name) throw new Error("address");
       onAddress(data.display_name);
     } catch {
-      setError(text("地址解析失败，请稍后重试", "Could not find this address. Try again.", "Không thể tìm địa chỉ này. Vui lòng thử lại."));
+      setError(t("address.map.lookupFailed"));
     } finally {
       setLoading(false);
     }
@@ -49,13 +49,13 @@ export function AddressMapPicker({ onAddress }: { onAddress: (address: string) =
 
   function locateMe() {
     if (!navigator.geolocation) {
-      setError(text("此浏览器不支持定位", "Location is not supported by this browser", "Trình duyệt không hỗ trợ định vị"));
+      setError(t("address.map.geolocationUnsupported"));
       return;
     }
     setLoading(true);
     navigator.geolocation.getCurrentPosition(({ coords }) => void selectPoint(coords.latitude, coords.longitude), () => {
       setLoading(false);
-      setError(text("无法获取当前位置", "Could not get your location", "Không thể lấy vị trí của bạn"));
+      setError(t("address.map.locationFailed"));
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
   }
 
@@ -66,8 +66,8 @@ export function AddressMapPicker({ onAddress }: { onAddress: (address: string) =
   return (
     <div className="address-map-wrap">
       <div className="address-map-tools">
-        <span>{loading ? text("正在识别地址…", "Finding address…", "Đang tìm địa chỉ…") : text("点击地图选择收货位置", "Tap the map to choose a delivery point", "Chạm bản đồ để chọn điểm giao hàng")}</span>
-        <button type="button" className="text-button" onClick={locateMe}>{text("定位", "Locate me", "Vị trí của tôi")}</button>
+        <span>{loading ? t("address.map.findingAddress") : t("address.map.chooseDeliveryPoint")}</span>
+        <button type="button" className="text-button" onClick={locateMe}>{t("address.map.locateMe")}</button>
       </div>
       <MapContainer center={position} zoom={13} scrollWheelZoom className="address-map">
         <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />

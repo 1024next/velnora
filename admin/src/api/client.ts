@@ -3,12 +3,20 @@ import { locale } from "../i18n";
 const TOKEN_KEY = "velnora-admin-token";
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY) ?? "";
+  try {
+    return localStorage.getItem(TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 export function setToken(token: string) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // The current app session can continue without persisting the token.
+  }
 }
 
 export class ApiError extends Error {
@@ -50,7 +58,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     message?: string;
   } | null;
   if (response.status === 401) {
-    if (!path.endsWith("/login") && !path.endsWith("/register")) {
+    if (!path.endsWith("/login")) {
       setToken("");
     }
     throw new ApiError(payload?.msg || payload?.message || payload?.error || "请先登录", 401, payload?.code);

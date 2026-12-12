@@ -24,6 +24,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerCatalogRoutes(mux)
 	s.registerReviewRoutes(mux)
 	s.registerOrderRoutes(mux)
+	s.registerCouponRoutes(mux)
 	s.registerCustomerAuthRoutes(mux)
 	s.registerAdminRoutes(mux)
 	s.registerSupportRoutes(mux)
@@ -38,12 +39,50 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := s.store.VerifyAdminToken(extractToken(r)); err != nil {
+		user, err := s.store.VerifyAdminToken(extractToken(r))
+		if err != nil {
 			writeTokenError(w, r)
 			return
 		}
-		next(w, r)
+		if !adminCanAccess(user.Role, r.Method, r.URL.Path) {
+			writeError(w, r, http.StatusForbidden, "当前角色没有此操作权限")
+			return
+		}
+		recorder := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		next(recorder, r)
+		if recorder.status >= 200 && recorder.status < 300 && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) && !strings.Contains(r.URL.Path, "/role") && !(strings.HasPrefix(r.URL.Path, "/api/admin/reviews/") && r.Method == http.MethodPatch) {
+			parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+			target := ""
+			if len(parts) > 0 {
+				target = parts[len(parts)-1]
+			}
+			if err := s.store.LogAdminAction(user, strings.ToLower(r.Method)+" "+r.URL.Path, "admin_action", target, "", clientIP(r)); err != nil {
+				log.Printf("admin audit log failed: %v", err)
+			}
+		}
 	}
+}
+
+func adminCanAccess(role, method, path string) bool {
+	if role == store.RoleSuperAdmin {
+		return true
+	}
+	if role == store.RoleAdmin {
+		return !strings.HasPrefix(path, "/api/admin/admins")
+	}
+	if role == store.RoleOperator {
+		if path == "/api/admin/audit-logs" {
+			return false
+		}
+		if strings.HasPrefix(path, "/api/admin/reviews/") {
+			return method == http.MethodPatch
+		}
+		return strings.HasPrefix(path, "/api/admin/products") || strings.HasPrefix(path, "/api/admin/orders") || strings.HasPrefix(path, "/api/admin/reviews") || strings.HasPrefix(path, "/api/admin/notifications") || strings.HasPrefix(path, "/api/admin/inventory") || strings.HasPrefix(path, "/api/admin/reports")
+	}
+	if role == store.RoleSupport {
+		return strings.HasPrefix(path, "/api/admin/support/") || path == "/api/admin/support/threads"
+	}
+	return false
 }
 
 func writeTokenError(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +130,8 @@ func writeStoreError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, r, http.StatusConflict, err.Error())
 	case errors.Is(err, store.ErrInvalid), errors.Is(err, store.ErrStock):
 		writeError(w, r, http.StatusBadRequest, err.Error())
+	case errors.Is(err, store.ErrCouponUnavailable), errors.Is(err, store.ErrCouponMinimumSpend):
+		writeError(w, r, http.StatusConflict, err.Error())
 	case errors.Is(err, store.ErrOrderTransition):
 		writeError(w, r, http.StatusConflict, err.Error())
 	default:

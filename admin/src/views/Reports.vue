@@ -1,0 +1,30 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { ElMessage } from "element-plus";
+import { api, type AdminAuditLog, type OperationsReport } from "../api";
+import { L } from "../i18n";
+
+const now=new Date();const iso=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const endDate=ref(iso(now));const from=new Date(now);from.setDate(from.getDate()-29);const startDate=ref(iso(from));
+const report=ref<OperationsReport|null>(null);const logs=ref<AdminAuditLog[]>([]);const loading=ref(false);
+const canViewAudit=ref(false);
+const orderCount=computed(()=>report.value?.orderStatuses.reduce((s,r)=>s+r.count,0)??0);
+const orderRevenue=computed(()=>report.value?.orderStatuses.filter(x=>x.status!=="cancelled").reduce((s,r)=>s+r.total,0)??0);
+async function load(){loading.value=true;try{report.value=await api.operationsReport(startDate.value,endDate.value);const user=await api.me();canViewAudit.value=user.role==="admin"||user.role==="super_admin";logs.value=canViewAudit.value?await api.auditLogs():[];}catch(e){ElMessage.error(e instanceof Error?e.message:L("加载报表失败","Failed to load report"));}finally{loading.value=false}}
+function exportCSV(){if(!report.value)return;const lines:string[][]=[["section","name","count","amount","quantity"],...report.value.orderStatuses.map(v=>["orders",v.status,String(v.count),String(v.total),""]),...report.value.productSales.map(v=>["products",v.name,"",String(v.revenue),String(v.quantity)]),["inventory","changes",String(report.value.inventory.changes),"",`${report.value.inventory.added}+ / ${report.value.inventory.removed}-`],...report.value.afterSales.map(v=>["after_sales",v.status,String(v.count),"",""])];const csv=lines.map(row=>row.map(v=>{const safe=/^[\s]*[=+\-@]/.test(v)?`'${v}`:v;return `"${safe.replaceAll('"','""')}"`}).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=`velnora-report-${startDate.value}-${endDate.value}.csv`;a.click();URL.revokeObjectURL(url)}
+onMounted(load);
+</script>
+
+<template>
+  <div class="report-page" v-loading="loading">
+    <el-card shadow="never">
+      <div class="page-toolbar"><strong>{{ L("运营数据", "Operations report") }}</strong><div class="report-filters"><label>{{ L("开始日期", "From") }} <input v-model="startDate" type="date" /></label><label>{{ L("结束日期", "To") }} <input v-model="endDate" type="date" /></label><el-button type="primary" @click="load">{{ L("查询", "Apply") }}</el-button><el-button :disabled="!report" @click="exportCSV">{{ L("导出 CSV", "Export CSV") }}</el-button></div></div>
+      <el-row :gutter="14" class="report-stats"><el-col :xs="12" :md="6"><el-card shadow="never"><el-statistic :title="L('订单数','Orders')" :value="orderCount" /></el-card></el-col><el-col :xs="12" :md="6"><el-card shadow="never"><el-statistic :title="L('有效订单金额（元）','Order value (CNY)')" :value="orderRevenue" /></el-card></el-col><el-col :xs="12" :md="6"><el-card shadow="never"><el-statistic :title="L('库存变动次数','Stock changes')" :value="report?.inventory.changes ?? 0" /></el-card></el-col><el-col :xs="12" :md="6"><el-card shadow="never"><el-statistic :title="L('售后申请','After-sales')" :value="report?.afterSales.reduce((s,v)=>s+v.count,0) ?? 0" /></el-card></el-col></el-row>
+    </el-card>
+    <el-row :gutter="14" class="report-tables"><el-col :xs="24" :lg="12"><el-card shadow="never"><template #header>{{ L("订单状态", "Order status") }}</template><el-table :data="report?.orderStatuses ?? []"><el-table-column prop="status" :label="L('状态','Status')"/><el-table-column prop="count" :label="L('数量','Count')"/><el-table-column prop="total" :label="L('金额（元）','Amount (CNY)')"/></el-table></el-card></el-col><el-col :xs="24" :lg="12"><el-card shadow="never"><template #header>{{ L("库存变动", "Inventory movement") }}</template><el-descriptions :column="1" border><el-descriptions-item :label="L('变动次数','Changes')">{{ report?.inventory.changes ?? 0 }}</el-descriptions-item><el-descriptions-item :label="L('入库数量','Added')">{{ report?.inventory.added ?? 0 }}</el-descriptions-item><el-descriptions-item :label="L('出库数量','Removed')">{{ report?.inventory.removed ?? 0 }}</el-descriptions-item></el-descriptions></el-card></el-col><el-col :span="24"><el-card shadow="never"><template #header>{{ L("商品销量（前 100）", "Product sales (top 100)") }}</template><el-table :data="report?.productSales ?? []"><el-table-column prop="productId" label="ID" width="100"/><el-table-column prop="name" :label="L('商品','Product')"/><el-table-column prop="quantity" :label="L('销量','Units')"/><el-table-column prop="revenue" :label="L('销售额（元）','Revenue (CNY)')"/></el-table></el-card></el-col><el-col :span="24"><el-card shadow="never"><template #header>{{ L("售后状态", "After-sales status") }}</template><el-table :data="report?.afterSales ?? []"><el-table-column prop="status" :label="L('状态','Status')"/><el-table-column prop="count" :label="L('申请数','Requests')"/></el-table></el-card></el-col><el-col v-if="canViewAudit" :span="24"><el-card shadow="never"><template #header>{{ L("敏感操作记录", "Sensitive action log") }}</template><el-table :data="logs"><el-table-column prop="createdAt" :label="L('时间','Time')" min-width="160"/><el-table-column prop="actorName" :label="L('操作人','Operator')"/><el-table-column prop="actorRole" :label="L('角色','Role')"/><el-table-column prop="action" :label="L('操作','Action')"/><el-table-column prop="targetId" :label="L('对象','Target')"/><el-table-column prop="reason" :label="L('原因','Reason')" min-width="180"/></el-table></el-card></el-col></el-row>
+  </div>
+</template>
+
+<style scoped>
+.report-filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.report-filters label{display:flex;gap:6px;align-items:center;color:#667085}.report-filters input{height:32px;border:1px solid #dcdfe6;border-radius:4px;padding:0 8px}.report-stats,.report-tables{margin-top:14px}.report-tables{row-gap:14px}
+</style>

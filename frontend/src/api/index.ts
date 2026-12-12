@@ -5,3 +5,4 @@ export { orderApi } from "./orders";
 export { accountApi } from "./account";
 export { reviewApi } from "./reviews";
 export { supportApi, type SupportMessage } from "./support";
+export { couponApi } from "./coupons";

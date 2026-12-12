@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { ElButton, ElCard, ElMessage, ElRadioButton, ElRadioGroup } from "element-plus";
-import { Upload } from "@element-plus/icons-vue";
 import { api, categories, type Category, type Product } from "../api";
 import { catText, L, t } from "../i18n";
 import type { SeoPreviewLanguage } from "../domain/products";
 import LocalizedField from "../components/LocalizedField.vue";
+import ProductImageField from "../components/ProductImageField.vue";
 
 const props = defineProps<{ productId: string; featuredCount: number }>();
 const emit = defineEmits<{ cancel: []; saved: [] }>();
@@ -26,10 +26,10 @@ const draft = reactive({
   origin: "",
   scent: "",
   stock: 0,
+  stockReason: "",
   burn: "",
   featured: false,
   pairsWith: "",
-  image: "",
   images: [] as string[],
   nameEn: "",
   seriesEn: "",
@@ -49,7 +49,6 @@ const draft = reactive({
   seoDescriptionVi: "",
   seoKeywordsVi: "",
 });
-const newImageUrl = ref("");
 const seoPreviewLang = ref<SeoPreviewLanguage>("zh");
 const featuredLimitReached = computed(() => !draft.featured && props.featuredCount >= 5);
 
@@ -66,12 +65,12 @@ function fill(product?: Product) {
   draft.origin = product?.origin ?? "";
   draft.scent = product?.scent ?? "";
   draft.stock = product?.stock ?? 0;
+  draft.stockReason = "";
   draft.burn = product?.burn ?? "";
   draft.featured = Boolean(product?.featured);
   draft.pairsWith = product?.pairsWith ?? "";
   const imgs = product?.images?.length ? [...product.images] : product?.image ? [product.image] : [];
   draft.images = imgs;
-  draft.image = imgs[0] ?? "";
   draft.nameEn = product?.nameEn ?? "";
   draft.seriesEn = product?.seriesEn ?? "";
   draft.summaryEn = product?.summaryEn ?? "";
@@ -187,46 +186,6 @@ function autoGenerateSeo() {
   ElMessage.success(L("已根据商品信息生成 SEO 内容", "SEO metadata generated from product info"));
 }
 
-function addImage() {
-  const url = newImageUrl.value.trim();
-  if (!url) return;
-  if (!draft.images.includes(url)) {
-    draft.images.push(url);
-    draft.image = draft.images[0] ?? "";
-  }
-  newImageUrl.value = "";
-}
-
-function setCover(idx: number) {
-  const [picked] = draft.images.splice(idx, 1);
-  if (picked) {
-    draft.images.unshift(picked);
-    draft.image = picked;
-  }
-}
-
-function removeImage(idx: number) {
-  draft.images.splice(idx, 1);
-  draft.image = draft.images[0] ?? "";
-}
-
-const uploading = ref(false);
-async function handleUpload(option: { file: File }) {
-  uploading.value = true;
-  try {
-    const { url } = await api.uploadImage(option.file);
-    if (!draft.images.includes(url)) {
-      draft.images.push(url);
-      draft.image = draft.images[0] ?? "";
-    }
-    ElMessage.success(L("图片上传成功", "Image uploaded"));
-  } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : L("上传失败", "Upload failed"));
-  } finally {
-    uploading.value = false;
-  }
-}
-
 async function load() {
   if (isNew.value) {
     fill();
@@ -276,6 +235,7 @@ async function save() {
     origin: draft.origin.trim(),
     scent: draft.scent.trim(),
     stock: Math.max(0, Math.round(draft.stock)),
+    stockReason: draft.stockReason.trim(),
     burn: draft.burn.trim(),
     featured: draft.featured,
     pairsWith: draft.pairsWith.trim(),
@@ -349,6 +309,9 @@ async function save() {
         <el-form-item label="库存" required>
           <el-input-number v-model="draft.stock" :min="0" :step="1" style="width: 100%" />
         </el-form-item>
+        <el-form-item label="库存变更原因">
+          <el-input v-model="draft.stockReason" maxlength="255" :placeholder="L('仅库存变化时必填，例如：到货补货、盘点调整', 'Required only when stock changes; e.g. restock or count adjustment')" />
+        </el-form-item>
         <el-form-item label="单位">
           <el-input v-model="draft.unit" placeholder="盒 / 瓶 / 只 / 条" />
         </el-form-item>
@@ -404,48 +367,7 @@ async function save() {
         </el-form-item>
       </div>
 
-      <el-form-item :label="`${t('product.image')}（${draft.images.length} 张，第一张为主图）`">
-        <div style="display: flex; gap: 8px; width: 100%; max-width: 660px; flex-wrap: wrap">
-          <el-upload
-            :show-file-list="false"
-            :http-request="handleUpload"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            multiple
-          >
-            <el-button type="primary" plain :icon="Upload" :loading="uploading">
-              {{ L("上传本地图片", "Upload Image") }}
-            </el-button>
-          </el-upload>
-          <el-input
-            v-model="newImageUrl"
-            style="flex: 1; min-width: 220px"
-            :placeholder="L('或粘贴图片 URL，如 https://...', 'Or paste image URL...')"
-            @keyup.enter="addImage"
-          />
-          <el-button @click="addImage">{{ L("添加链接", "Add URL") }}</el-button>
-        </div>
-        <div v-if="draft.images.length > 0" style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px">
-          <div
-            v-for="(url, idx) in draft.images"
-            :key="url"
-            style="width: 120px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px; background: #fff"
-          >
-            <el-image
-              :src="url"
-              :preview-src-list="draft.images"
-              :initial-index="idx"
-              preview-teleported
-              fit="cover"
-              style="width: 106px; height: 86px; border-radius: 6px; display: block"
-            />
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px">
-              <el-tag v-if="idx === 0" size="small" type="warning">主图</el-tag>
-              <el-button v-else link type="primary" size="small" @click="setCover(idx)">设为主图</el-button>
-              <el-button link type="danger" size="small" @click="removeImage(idx)">删除</el-button>
-            </div>
-          </div>
-        </div>
-      </el-form-item>
+      <ProductImageField v-model:images="draft.images" />
 
       <el-form-item :label="L('首页主推（最多 5 件）', 'Feature on Home (up to 5)')">
         <el-switch v-model="draft.featured" :disabled="featuredLimitReached" :active-text="L('已启用', 'On')" :inactive-text="L('未启用', 'Off')" />
@@ -461,15 +383,17 @@ async function save() {
         </div>
       </el-divider>
 
-      <div style="margin-bottom: 18px; padding: 14px 16px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fafafa">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px">
-          <span style="font-size: 12px; font-weight: 600; color: #6b7280">{{ t("product.seoPreview") }}</span>
-          <el-radio-group v-model="seoPreviewLang" size="small">
-            <el-radio-button value="zh">中文</el-radio-button>
-            <el-radio-button value="en">English</el-radio-button>
-            <el-radio-button value="vi">Tiếng Việt</el-radio-button>
-          </el-radio-group>
-        </div>
+      <div class="seo-locale-toolbar">
+        <span>{{ t("product.seoLocale") }}</span>
+        <el-radio-group v-model="seoPreviewLang" size="small">
+          <el-radio-button value="zh">中文</el-radio-button>
+          <el-radio-button value="en">English</el-radio-button>
+          <el-radio-button value="vi">Tiếng Việt</el-radio-button>
+        </el-radio-group>
+      </div>
+
+      <div class="seo-preview-card">
+        <div class="seo-preview-label">{{ t("product.seoPreview") }}</div>
         <div style="font-size: 12px; color: #202124; margin-bottom: 2px">{{ previewUrl }}</div>
         <div style="font-size: 18px; color: #1a0dab; font-weight: 500; line-height: 1.3; margin-bottom: 4px">
           {{ previewTitle }}
@@ -482,6 +406,8 @@ async function save() {
       <div class="form-grid seo-fields-grid">
         <LocalizedField
           :label="t('product.seoTitle')"
+          :active-locale="seoPreviewLang"
+          :show-locale-tabs="false"
           :zh="draft.seoTitle"
           :en="draft.seoTitleEn"
           :vi="draft.seoTitleVi"
@@ -494,6 +420,8 @@ async function save() {
         />
         <LocalizedField
           :label="t('product.seoKeywords')"
+          :active-locale="seoPreviewLang"
+          :show-locale-tabs="false"
           :zh="draft.seoKeywords"
           :en="draft.seoKeywordsEn"
           :vi="draft.seoKeywordsVi"
@@ -505,6 +433,8 @@ async function save() {
         />
         <LocalizedField
           :label="t('product.seoDesc')"
+          :active-locale="seoPreviewLang"
+          :show-locale-tabs="false"
           multiline
           :zh="draft.seoDescription"
           :en="draft.seoDescriptionEn"

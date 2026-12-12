@@ -1,5 +1,5 @@
 import { request } from "./client";
-import type { AdminUser, CustomerAccount, CustomerActivity, SendNotificationInput, SendNotificationResult } from "./types";
+import type { AdminRole, AdminUser, CustomerAccount, CustomerActivity, NotificationRecipient, SendNotificationInput, SendNotificationResult, SentNotification } from "./types";
 
 export const adminUsersApi = {
   list: () => request<AdminUser[]>("/api/admin/users"),
@@ -10,9 +10,12 @@ export const adminUsersApi = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+  updateAdminRole: (id: number, role: AdminRole) => request<AdminUser>(`/api/admin/admins/${id}/role`, { method: "PUT", body: JSON.stringify({ role }) }),
   sendNotification: (body: SendNotificationInput) =>
     request<SendNotificationResult>("/api/admin/notifications", {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  notificationHistory: () => request<SentNotification[]>("/api/admin/notifications"),
+  notificationRecipients: (id: string) => request<NotificationRecipient[]>(`/api/admin/notifications/${encodeURIComponent(id)}/recipients`),
 };

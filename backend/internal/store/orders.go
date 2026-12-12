@@ -26,7 +26,7 @@ func (s *Store) Orders() []Order {
 
 func (s *Store) ordersFromDB(ctx context.Context, filter string, args ...any) []Order {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, created_at, status, total, contact_name, contact_phone, contact_address, contact_note, IFNULL(user_id, 0), carrier, tracking_number, cancel_reason, return_status, return_reason
+		`SELECT id, created_at, status, total, IFNULL(discount_amount, 0), IFNULL(coupon_id, 0), contact_name, contact_phone, contact_address, contact_note, IFNULL(user_id, 0), carrier, tracking_number, cancel_reason, return_status, return_reason
 		 FROM orders `+filter+` ORDER BY created_at DESC`,
 		args...,
 	)
@@ -38,7 +38,7 @@ func (s *Store) ordersFromDB(ctx context.Context, filter string, args ...any) []
 		var o Order
 		var createdAt time.Time
 		if scanErr := rows.Scan(
-			&o.ID, &createdAt, &o.Status, &o.Total,
+			&o.ID, &createdAt, &o.Status, &o.Total, &o.DiscountAmount, &o.CouponID,
 			&o.Contact.Name, &o.Contact.Phone, &o.Contact.Address, &o.Contact.Note, &o.UserID,
 			&o.Carrier, &o.TrackingNumber, &o.CancelReason, &o.ReturnStatus, &o.ReturnReason,
 		); scanErr != nil {
@@ -114,11 +114,11 @@ func (s *Store) Order(id string) (Order, error) {
 	var createdAt time.Time
 	err := s.db.QueryRowContext(
 		ctx,
-		`SELECT id, created_at, status, total, contact_name, contact_phone, contact_address, contact_note, IFNULL(user_id, 0), carrier, tracking_number, cancel_reason, return_status, return_reason
+		`SELECT id, created_at, status, total, IFNULL(discount_amount, 0), IFNULL(coupon_id, 0), contact_name, contact_phone, contact_address, contact_note, IFNULL(user_id, 0), carrier, tracking_number, cancel_reason, return_status, return_reason
 		 FROM orders WHERE id = ?`,
 		id,
 	).Scan(
-		&o.ID, &createdAt, &o.Status, &o.Total,
+		&o.ID, &createdAt, &o.Status, &o.Total, &o.DiscountAmount, &o.CouponID,
 		&o.Contact.Name, &o.Contact.Phone, &o.Contact.Address, &o.Contact.Note, &o.UserID,
 		&o.Carrier, &o.TrackingNumber, &o.CancelReason, &o.ReturnStatus, &o.ReturnReason,
 	)
@@ -178,7 +178,7 @@ func normalizeOrderItems(items []ItemIn) ([]ItemIn, error) {
 	return normalized, nil
 }
 
-func (s *Store) CreateOrder(items []ItemIn, contact Contact, userID int64) (Order, error) {
+func (s *Store) CreateOrder(items []ItemIn, contact Contact, userID, couponID int64) (Order, error) {
 	if strings.TrimSpace(contact.Name) == "" || strings.TrimSpace(contact.Address) == "" || digits(contact.Phone) < 6 {
 		return Order{}, ErrInvalid
 	}
@@ -191,6 +191,9 @@ func (s *Store) CreateOrder(items []ItemIn, contact Contact, userID int64) (Orde
 	}
 
 	if s.db == nil {
+		if couponID > 0 {
+			return Order{}, ErrCouponUnavailable
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		prev := clone(s.catalog)
@@ -317,6 +320,29 @@ func (s *Store) CreateOrder(items []ItemIn, contact Contact, userID int64) (Orde
 		})
 		order.Total += product.price * item.Qty
 	}
+	if couponID > 0 {
+		var minimumSpend, discount int
+		var expiresAt sql.NullTime
+		var couponStatus string
+		err := tx.QueryRowContext(ctx, `SELECT minimum_spend, discount_amount, expires_at, status FROM user_coupons WHERE id = ? AND user_id = ? FOR UPDATE`, couponID, userID).Scan(&minimumSpend, &discount, &expiresAt, &couponStatus)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && (couponStatus != "available" || expiresAt.Valid && !expiresAt.Time.After(now)) {
+			return Order{}, ErrCouponUnavailable
+		}
+		if err != nil {
+			return Order{}, err
+		}
+		if order.Total < minimumSpend {
+			return Order{}, ErrCouponMinimumSpend
+		}
+		order.CouponID = couponID
+		order.DiscountAmount = min(discount, order.Total)
+		order.Total -= order.DiscountAmount
+	}
+	for _, item := range items {
+		product := products[item.ProductID]
+		product.stock -= item.Qty
+		products[item.ProductID] = product
+	}
 	stockArgs = append(stockArgs, productIDs...)
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE products SET stock = stock - CASE id `+strings.Join(stockCases, " ")+` ELSE 0 END WHERE id IN (`+sqlPlaceholders(len(items))+`)`,
@@ -324,15 +350,30 @@ func (s *Store) CreateOrder(items []ItemIn, contact Contact, userID int64) (Orde
 	); err != nil {
 		return Order{}, err
 	}
+	for _, item := range items {
+		product := products[item.ProductID]
+		if _, err := tx.ExecContext(ctx, `INSERT INTO inventory_movements (product_id, delta, stock_before, stock_after, reason, reference_type, reference_id, actor_type, actor_id, actor_name) VALUES (?, ?, ?, ?, '顾客下单扣减', 'order', ?, 'customer', ?, '顾客')`, item.ProductID, -item.Qty, product.stock+item.Qty, product.stock, order.ID, userID); err != nil {
+			return Order{}, err
+		}
+	}
 
 	if _, err := tx.ExecContext(
 		ctx,
-		`INSERT INTO orders (id, created_at, status, total, contact_name, contact_phone, contact_address, contact_note, user_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		order.ID, now, order.Status, order.Total,
+		`INSERT INTO orders (id, created_at, status, total, discount_amount, coupon_id, contact_name, contact_phone, contact_address, contact_note, user_id)
+		 VALUES (?, ?, ?, ?, ?, NULLIF(?, 0), ?, ?, ?, ?, ?)`,
+		order.ID, now, order.Status, order.Total, order.DiscountAmount, order.CouponID,
 		order.Contact.Name, order.Contact.Phone, order.Contact.Address, order.Contact.Note, nullableUserID(userID),
 	); err != nil {
 		return Order{}, err
+	}
+	if couponID > 0 {
+		result, err := tx.ExecContext(ctx, `UPDATE user_coupons SET status = 'redeemed', order_id = ?, redeemed_at = ? WHERE id = ? AND user_id = ? AND status = 'available'`, order.ID, now, couponID, userID)
+		if err != nil {
+			return Order{}, err
+		}
+		if affected, _ := result.RowsAffected(); affected != 1 {
+			return Order{}, ErrCouponUnavailable
+		}
 	}
 
 	itemValues := make([]string, len(order.Items))

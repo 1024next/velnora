@@ -3,14 +3,23 @@ import { ref } from "vue";
 export type AdminLocale = "zh" | "en" | "vi";
 
 const STORAGE_KEY = "velnora-admin-locale";
-const savedLocale = localStorage.getItem(STORAGE_KEY);
+let savedLocale: string | null = null;
+try {
+  savedLocale = localStorage.getItem(STORAGE_KEY);
+} catch {
+  // Use the default locale when browser storage is unavailable.
+}
 const initial: AdminLocale = savedLocale === "en" || savedLocale === "vi" ? savedLocale : "zh";
 
 export const locale = ref<AdminLocale>(initial);
 
 export function setLocale(next: AdminLocale) {
   locale.value = next;
-  localStorage.setItem(STORAGE_KEY, next);
+  try {
+    localStorage.setItem(STORAGE_KEY, next);
+  } catch {
+    // Keep the selected locale for the current session.
+  }
 }
 
 export function toggleLocale() {
@@ -29,10 +38,13 @@ export function L(zh: string, en: string): string {
 const viText: Record<string, string> = {
   "Dashboard": "Tổng quan",
   "Products": "Sản phẩm",
+  "Campaigns": "Chiến dịch",
+  "Activity ID": "Mã hoạt động",
   "Orders": "Đơn hàng",
   "Reviews": "Đánh giá",
   "Support": "Hỗ trợ",
   "Customers": "Khách hàng",
+  "Operations report": "Báo cáo vận hành",
   "Store Settings": "Cài đặt cửa hàng",
   "Admins": "Quản trị viên",
   "Sign Out": "Đăng xuất",
@@ -149,6 +161,26 @@ const viText: Record<string, string> = {
   "Failed to load threads": "Không tải được cuộc trò chuyện",
   "Failed to send": "Gửi không thành công",
   "Save failed": "Lưu không thành công",
+  "Welcome coupon campaign": "Chiến dịch ưu đãi chào mừng",
+  "Configure the first-visit storefront offer and checkout discount. One claim per customer.": "Cấu hình ưu đãi khi khách lần đầu truy cập và mức giảm ở trang thanh toán. Mỗi khách nhận một lần.",
+  "Save campaign": "Lưu chiến dịch",
+  "Could not load campaign": "Không thể tải chiến dịch",
+  "Set a campaign start time": "Hãy đặt thời gian bắt đầu",
+  "The end time must be after the start time": "Thời gian kết thúc phải sau thời gian bắt đầu",
+  "Campaign saved and synced to the storefront": "Đã lưu chiến dịch và đồng bộ với cửa hàng",
+  "Could not save campaign": "Không thể lưu chiến dịch",
+  "Campaign status": "Trạng thái chiến dịch",
+  "Active": "Đang hoạt động",
+  "Inactive": "Đã tắt",
+  "Minimum order (CNY)": "Đơn hàng tối thiểu (CNY)",
+  "Discount (CNY)": "Mức giảm (CNY)",
+  "Starts at": "Bắt đầu lúc",
+  "Ends at (leave blank for no end date)": "Kết thúc lúc (để trống nếu không giới hạn)",
+  "Popup content (localized)": "Nội dung cửa sổ ưu đãi (đa ngôn ngữ)",
+  "Customers save ¥20 on orders of ¥199+; new claims stop after the end time.": "Khách giảm ¥20 cho đơn từ ¥199; hết thời gian sẽ ngừng nhận lượt mới.",
+  "Chiến dịch đã được lưu": "Đã lưu chiến dịch",
+  "Chưa hoạt động": "Đã tắt",
+  "保存活动": "Lưu chiến dịch",
   "Create failed": "Tạo không thành công",
   "Update failed": "Cập nhật không thành công",
   "All": "Tất cả",
@@ -264,11 +296,13 @@ const dict = {
   zh: {
     "nav.dashboard": "数据概览",
     "nav.products": "商品管理",
+    "nav.campaigns": "活动管理",
     "nav.orders": "订单管理",
     "nav.reviews": "评价管理",
     "nav.support": "客服消息",
     "nav.customers": "客户列表",
     "nav.notifications": "通知发送",
+    "nav.reports": "运营报表",
     "nav.settings": "店铺设置",
     "nav.admins": "管理员账号",
     "nav.logout": "退出登录",
@@ -311,15 +345,18 @@ const dict = {
     "product.seoDesc": "Meta 描述",
     "product.seoKeywords": "SEO 关键词",
     "product.seoPreview": "Google 搜索结果实时预览",
+    "product.seoLocale": "编辑语言",
   },
   en: {
     "nav.dashboard": "Dashboard",
     "nav.products": "Products",
+    "nav.campaigns": "Campaigns",
     "nav.orders": "Orders",
     "nav.reviews": "Reviews",
     "nav.support": "Support",
     "nav.customers": "Customers",
     "nav.notifications": "Notifications",
+    "nav.reports": "Operations report",
     "nav.settings": "Store Settings",
     "nav.admins": "Admins",
     "nav.logout": "Sign Out",
@@ -362,15 +399,18 @@ const dict = {
     "product.seoDesc": "Meta Description",
     "product.seoKeywords": "SEO Keywords",
     "product.seoPreview": "Google Search Result Live Preview",
+    "product.seoLocale": "Editing language",
   },
   vi: {
     "nav.dashboard": "Tổng quan",
     "nav.products": "Sản phẩm",
+    "nav.campaigns": "Chiến dịch",
     "nav.orders": "Đơn hàng",
     "nav.reviews": "Đánh giá",
     "nav.support": "Hỗ trợ",
     "nav.customers": "Khách hàng",
     "nav.notifications": "Gửi thông báo",
+    "nav.reports": "Báo cáo vận hành",
     "nav.settings": "Cài đặt cửa hàng",
     "nav.admins": "Quản trị viên",
     "nav.logout": "Đăng xuất",
@@ -413,6 +453,7 @@ const dict = {
     "product.seoDesc": "Mô tả SEO",
     "product.seoKeywords": "Từ khóa SEO",
     "product.seoPreview": "Xem trước kết quả tìm kiếm Google",
+    "product.seoLocale": "Ngôn ngữ chỉnh sửa",
   },
 } as const;
 

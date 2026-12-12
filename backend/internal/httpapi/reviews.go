@@ -70,3 +70,34 @@ func (s *Server) adminDeleteReview(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, nil)
 }
+
+func (s *Server) adminModerateReview(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, r, http.StatusBadRequest, "无效的评价 ID")
+		return
+	}
+	var body struct {
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, r, http.StatusBadRequest, "请选择评价状态并填写处理原因")
+		return
+	}
+	actor, err := s.store.VerifyAdminToken(extractToken(r))
+	if err != nil {
+		writeTokenError(w, r)
+		return
+	}
+	review, err := s.store.ModerateReview(id, body.Status, body.Reason, actor)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	if err := s.store.LogAdminAction(actor, "review.moderate", "review", strconv.FormatInt(id, 10), body.Reason, clientIP(r)); err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, review)
+}

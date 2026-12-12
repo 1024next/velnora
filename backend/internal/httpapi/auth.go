@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"velnora/backend/internal/store"
 )
@@ -77,12 +78,25 @@ func (s *Server) adminRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "请填写账号和密码")
 		return
 	}
-	token, user, err := s.store.RegisterAdmin(body.Username, body.Password)
+	actor, err := s.store.VerifyAdminToken(extractToken(r))
+	if err != nil {
+		writeTokenError(w, r)
+		return
+	}
+	if actor.Role != store.RoleSuperAdmin {
+		writeError(w, r, http.StatusForbidden, "仅超级管理员可以创建管理员账号")
+		return
+	}
+	user, err := s.store.RegisterAdmin(body.Username, body.Password, body.Role)
 	if err != nil {
 		writeStoreError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, TokenResponse[store.AdminUser]{Token: token, User: user})
+	if err := s.store.LogAdminAction(actor, "admin.create", "admin", strconv.FormatInt(user.ID, 10), body.Role, clientIP(r)); err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, user)
 }
 
 func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {

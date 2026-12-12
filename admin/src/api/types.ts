@@ -1,6 +1,23 @@
 export type Category = "scent" | "tea" | "tableware" | "textile";
 export type OrderStatus = "pending" | "shipped" | "done" | "cancelled";
 
+export interface CouponCampaign {
+  activityId: number;
+  code: string;
+  titleZh: string;
+  titleEn: string;
+  titleVi: string;
+  descriptionZh: string;
+  descriptionEn: string;
+  descriptionVi: string;
+  minimumSpend: number;
+  discountAmount: number;
+  startsAt: string;
+  endsAt?: string;
+  active: boolean;
+  claimed: boolean;
+}
+
 export interface Shop {
   name: string;
   place: string;
@@ -32,6 +49,7 @@ export interface Product {
   origin: string;
   scent?: string;
   stock: number;
+  stockReason?: string;
   burn?: string;
   featured?: boolean;
   pairsWith?: string;
@@ -102,6 +120,10 @@ export interface Review {
   rating: number;
   content: string;
   createdAt: string;
+  status?: "visible" | "hidden";
+  moderationReason?: string;
+  moderatedBy?: string;
+  moderatedAt?: string;
 }
 
 export interface SupportThread {
@@ -124,6 +146,20 @@ export interface SupportMessage {
 export interface AdminUser {
   id: number;
   username: string;
+  role: "super_admin" | "admin" | "operator" | "support";
+}
+
+export type AdminRole = AdminUser["role"];
+export interface OperationsReport {
+  startDate: string; endDate: string;
+  orderStatuses: Array<{ status: string; count: number; total: number }>;
+  productSales: Array<{ productId: string; name: string; quantity: number; revenue: number }>;
+  inventory: { changes: number; added: number; removed: number };
+  afterSales: Array<{ status: string; count: number }>;
+}
+export interface AdminAuditLog {
+  id: number; actorId: number; actorName: string; actorRole: string; action: string;
+  targetType: string; targetId: string; reason: string; ip: string; createdAt: string;
 }
 
 export interface CustomerActivity {
@@ -158,6 +194,35 @@ export interface SendNotificationInput {
 
 export interface SendNotificationResult {
   recipients: number;
+}
+
+export interface SentNotification extends SendNotificationInput {
+  id: string;
+  recipientCount: number;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface NotificationRecipient {
+  id: number;
+  nickname: string;
+  phone: string;
+}
+
+export interface InventoryMovement {
+  id: number;
+  productId: string;
+  productName: string;
+  delta: number;
+  stockBefore: number;
+  stockAfter: number;
+  reason: string;
+  referenceType?: string;
+  referenceId?: string;
+  actorType: string;
+  actorId: number;
+  actorName: string;
+  createdAt: string;
 }
 
 export interface AuthResponse {

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AdminPagination from "../components/AdminPagination.vue";
+import AdminPageToolbar from "../components/AdminPageToolbar.vue";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ElButton, ElCard, ElMessage, ElTable, ElTableColumn, ElTag } from "element-plus";
 import { Plus } from "@element-plus/icons-vue";
@@ -11,7 +13,11 @@ const page = ref(1);
 const pageSize = ref(10);
 const dialogOpen = ref(false);
 const saving = ref(false);
-const form = reactive({ username: "", password: "" });
+const form = reactive({ username: "", password: "", role: "operator" as AdminUser["role"] });
+const roleOptions: Array<{value:AdminUser["role"];label:string}> = [
+  {value:"admin",label:"管理员 / Admin"},{value:"operator",label:"运营 / Operator"},{value:"support",label:"客服 / Support"},
+];
+function roleLabel(role:AdminUser["role"]) { return role==="super_admin"?L("超级管理员","Super admin"):roleOptions.find(x=>x.value===role)?.label??role; }
 
 watch(pageSize, () => {
   page.value = 1;
@@ -40,11 +46,12 @@ async function createAdmin() {
   }
   saving.value = true;
   try {
-    await api.register(form.username.trim(), form.password);
+    await api.register(form.username.trim(), form.password, form.role);
     ElMessage.success(L("管理员已创建", "Admin created"));
     dialogOpen.value = false;
     form.username = "";
     form.password = "";
+    form.role = "operator";
     await load();
   } catch (cause) {
     ElMessage.error(cause instanceof Error ? cause.message : L("创建失败", "Create failed"));
@@ -53,36 +60,35 @@ async function createAdmin() {
   }
 }
 
+async function updateRole(user:AdminUser, role:AdminUser["role"]) {
+  try { const saved=await api.updateAdminRole(user.id,role); const i=users.value.findIndex(x=>x.id===user.id);if(i>=0)users.value[i]=saved;ElMessage.success(L("角色已更新","Role updated")); }
+  catch(e) { ElMessage.error(e instanceof Error?e.message:L("更新角色失败","Could not update role"));await load(); }
+}
+
 onMounted(load);
 </script>
 
 <template>
   <el-card shadow="never">
-    <div class="page-toolbar">
+    <AdminPageToolbar>
       <strong>{{ L("管理员账号列表", "Admin Accounts") }}</strong>
-      <el-button type="primary" :icon="Plus" @click="dialogOpen = true">{{ L("新增管理员", "Add Admin") }}</el-button>
-    </div>
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="dialogOpen = true">{{ L("新增管理员", "Add Admin") }}</el-button>
+      </template>
+    </AdminPageToolbar>
 
     <el-table :data="paged" v-loading="loading" stripe>
       <el-table-column prop="id" label="ID" width="100" />
       <el-table-column prop="username" :label="L('用户名', 'Username')" />
       <el-table-column :label="L('角色', 'Role')" width="150">
-        <template #default>
-          <el-tag size="small" effect="plain">{{ L("超级管理员", "Super Admin") }}</el-tag>
+        <template #default="{row}">
+          <el-tag v-if="row.role==='super_admin'" size="small" effect="plain">{{ roleLabel(row.role) }}</el-tag>
+          <el-select v-else :model-value="row.role" size="small" @change="updateRole(row as AdminUser,$event)"><el-option v-for="role in roleOptions" :key="role.value" :label="role.label" :value="role.value" /></el-select>
         </template>
       </el-table-column>
     </el-table>
 
-    <div class="table-pagination">
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        :page-sizes="[10, 20, 50]"
-        :total="users.length"
-        layout="total, sizes, prev, pager, next"
-        background
-      />
-    </div>
+    <AdminPagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10, 20, 50]" :total="users.length" />
 
     <el-dialog v-model="dialogOpen" :title="L('新增管理员', 'Add Admin')" width="420px">
       <el-form label-position="top" @submit.prevent="createAdmin">
@@ -92,6 +98,7 @@ onMounted(load);
         <el-form-item :label="L('密码', 'Password')" required>
           <el-input v-model="form.password" type="password" show-password :placeholder="L('至少 6 位', 'At least 6 characters')" />
         </el-form-item>
+        <el-form-item :label="L('角色','Role')"><el-select v-model="form.role" style="width:100%"><el-option v-for="role in roleOptions" :key="role.value" :label="role.label" :value="role.value" /></el-select></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogOpen = false">{{ L("取消", "Cancel") }}</el-button>

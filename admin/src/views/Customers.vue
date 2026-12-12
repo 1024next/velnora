@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AdminPagination from "../components/AdminPagination.vue";
+import AdminPageToolbar from "../components/AdminPageToolbar.vue";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ElButton, ElCard, ElInput, ElMessage, ElTable, ElTableColumn } from "element-plus";
 import { Search } from "@element-plus/icons-vue";
@@ -126,7 +128,7 @@ onMounted(load);
 
 <template>
   <el-card shadow="never">
-    <div class="page-toolbar">
+    <AdminPageToolbar :refresh="load" :loading="loading">
       <el-input
         v-model="keyword"
         :placeholder="L('搜索昵称 / 手机号 / IP', 'Search nickname, phone, or IP')"
@@ -134,8 +136,7 @@ onMounted(load);
         clearable
         style="width: 280px"
       />
-      <el-button @click="load">{{ L("刷新", "Refresh") }}</el-button>
-    </div>
+    </AdminPageToolbar>
 
     <el-table
       class="customers-table"
@@ -171,16 +172,7 @@ onMounted(load);
       </el-table-column>
     </el-table>
 
-    <div class="table-pagination">
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        :page-sizes="[10, 20, 50]"
-        :total="filtered.length"
-        layout="total, sizes, prev, pager, next"
-        background
-      />
-    </div>
+    <AdminPagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10, 20, 50]" :total="filtered.length" />
 
     <el-dialog v-model="dialogOpen" :title="L('编辑客户', 'Edit Customer')" width="560px">
       <el-form label-position="top" @submit.prevent="save">

@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import AdminPagination from "../components/AdminPagination.vue";
+import AdminPageToolbar from "../components/AdminPageToolbar.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElButton, ElCard, ElCol, ElInput, ElLink, ElMessage, ElOption, ElRow, ElSelect, ElStatistic, ElTable, ElTableColumn } from "element-plus";
-import { Refresh, Search } from "@element-plus/icons-vue";
+import { Search } from "@element-plus/icons-vue";
 import { api, type Product, type Review } from "../api";
 import { L } from "../i18n";
 import { reviewRatingFilters, type ReviewRatingFilter } from "../domain/reviews";
@@ -47,15 +49,15 @@ const paged = computed(() => {
 });
 
 const avgRating = computed(() => {
-  if (reviews.value.length === 0) return "—";
-  const sum = reviews.value.reduce((acc, r) => acc + r.rating, 0);
-  return (sum / reviews.value.length).toFixed(1);
+  const visible=reviews.value.filter(r=>r.status!=="hidden");if (visible.length === 0) return "—";
+  const sum = visible.reduce((acc, r) => acc + r.rating, 0);
+  return (sum / visible.length).toFixed(1);
 });
 
 const fiveStarRate = computed(() => {
-  if (reviews.value.length === 0) return "—";
-  const count = reviews.value.filter((r) => r.rating === 5).length;
-  return `${Math.round((count / reviews.value.length) * 100)}%`;
+  const visible=reviews.value.filter(r=>r.status!=="hidden");if (visible.length === 0) return "—";
+  const count = visible.filter((r) => r.rating === 5).length;
+  return `${Math.round((count / visible.length) * 100)}%`;
 });
 
 async function load() {
@@ -71,14 +73,13 @@ async function load() {
   }
 }
 
-async function remove(id: number) {
-  try {
-    await api.deleteReview(id);
-    reviews.value = reviews.value.filter((r) => r.id !== id);
-    ElMessage.success(L("已删除评价", "Review deleted"));
-  } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : "删除失败");
-  }
+async function moderate(row:Review) {
+  const next=row.status==="hidden"?"visible":"hidden";
+  const prompt=window.prompt(next==="hidden"?L("请填写隐藏原因","Enter a reason for hiding this review"):L("请填写恢复原因","Enter a reason for restoring this review"),"");
+  if(prompt===null)return;
+  if(!prompt.trim()){ElMessage.warning(L("请填写处理原因","A reason is required"));return;}
+  try { const updated=await api.moderateReview(row.id,next,prompt.trim());const index=reviews.value.findIndex(x=>x.id===row.id);if(index>=0)reviews.value[index]=updated;ElMessage.success(next==="hidden"?L("评价已隐藏","Review hidden"):L("评价已恢复","Review restored")); }
+  catch(e){ElMessage.error(e instanceof Error?e.message:L("审核失败","Moderation failed"));}
 }
 
 onMounted(load);
@@ -110,7 +111,7 @@ onMounted(load);
   </el-row>
 
   <el-card shadow="never">
-    <div style="display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap">
+    <AdminPageToolbar :refresh="load" :loading="loading">
       <el-input
         v-model="keyword"
         :placeholder="L('搜索顾客、评价内容或商品...', 'Search author, content, or product...')"
@@ -126,8 +127,7 @@ onMounted(load);
       >
         <el-option v-for="rating in reviewRatingFilters" :key="rating" :label="`${rating} ★`" :value="rating" />
       </el-select>
-      <el-button :icon="Refresh" @click="load">{{ L("刷新", "Refresh") }}</el-button>
-    </div>
+    </AdminPageToolbar>
 
     <el-table v-loading="loading" :data="paged" stripe style="width: 100%">
       <el-table-column prop="id" label="ID" width="76" />
@@ -146,31 +146,16 @@ onMounted(load);
       </el-table-column>
       <el-table-column prop="content" :label="L('评价内容', 'Review')" min-width="260" />
       <el-table-column prop="createdAt" :label="L('日期', 'Date')" width="120" />
-      <el-table-column :label="L('操作', 'Actions')" width="100" fixed="right">
+      <el-table-column :label="L('状态', 'Status')" width="100"><template #default="{row}"><el-tag :type="row.status==='hidden'?'danger':'success'">{{ row.status==='hidden'?L("已隐藏","Hidden"):L("展示中","Visible") }}</el-tag></template></el-table-column>
+      <el-table-column prop="moderationReason" :label="L('处理原因','Moderation reason')" min-width="160" />
+      <el-table-column prop="moderatedBy" :label="L('处理人','Moderator')" width="120" />
+      <el-table-column :label="L('操作', 'Actions')" width="120" fixed="right">
         <template #default="{ row }">
-          <el-popconfirm
-            :title="L('确认删除这条评价？', 'Delete this review?')"
-            @confirm="remove(row.id)"
-          >
-            <template #reference>
-              <el-button link type="danger" size="small">
-                {{ L("删除", "Delete") }}
-              </el-button>
-            </template>
-          </el-popconfirm>
+          <el-button link :type="row.status==='hidden'?'success':'danger'" size="small" @click="moderate(row as Review)">{{ row.status==='hidden'?L("恢复","Restore"):L("隐藏","Hide") }}</el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <div class="table-pagination">
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        :page-sizes="[10, 20, 50]"
-        :total="filtered.length"
-        layout="total, sizes, prev, pager, next"
-        background
-      />
-    </div>
+    <AdminPagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10, 20, 50]" :total="filtered.length" />
   </el-card>
 </template>

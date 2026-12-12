@@ -1,9 +1,13 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"velnora/backend/internal/store"
 )
@@ -58,10 +62,15 @@ func (s *Server) adminReviewReturn(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminCreateProduct(w http.ResponseWriter, r *http.Request) {
 	var product store.Product
 	if err := decode(w, r, &product); err != nil {
-		writeError(w, r, http.StatusBadRequest, "请把商品填完整")
+		writeError(w, r, http.StatusBadRequest, productDecodeError(err))
 		return
 	}
-	saved, err := s.store.SaveProduct(product.ID, product, true)
+	actor, err := s.store.VerifyAdminToken(extractToken(r))
+	if err != nil {
+		writeTokenError(w, r)
+		return
+	}
+	saved, err := s.store.SaveProduct(product.ID, product, true, actor)
 	if err != nil {
 		writeStoreError(w, r, err)
 		return
@@ -72,15 +81,48 @@ func (s *Server) adminCreateProduct(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 	var product store.Product
 	if err := decode(w, r, &product); err != nil {
-		writeError(w, r, http.StatusBadRequest, "请把商品填完整")
+		writeError(w, r, http.StatusBadRequest, productDecodeError(err))
 		return
 	}
-	saved, err := s.store.SaveProduct(r.PathValue("id"), product, false)
+	actor, err := s.store.VerifyAdminToken(extractToken(r))
+	if err != nil {
+		writeTokenError(w, r)
+		return
+	}
+	saved, err := s.store.SaveProduct(r.PathValue("id"), product, false, actor)
 	if err != nil {
 		writeStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, saved)
+}
+
+func productDecodeError(err error) string {
+	if errors.Is(err, io.EOF) {
+		return "商品请求内容为空"
+	}
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		return "商品请求内容超过 1 MB 限制"
+	}
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &typeErr) {
+		field := typeErr.Field
+		if field == "" {
+			field = "请求内容"
+		}
+		return fmt.Sprintf("商品字段 %s 类型错误：收到 %s，要求 %s", field, typeErr.Value, typeErr.Type)
+	}
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &syntaxErr) {
+		return fmt.Sprintf("商品 JSON 格式错误，错误位置：%d", syntaxErr.Offset)
+	}
+	const unknownFieldPrefix = "json: unknown field \""
+	if strings.HasPrefix(err.Error(), unknownFieldPrefix) {
+		field := strings.TrimSuffix(strings.TrimPrefix(err.Error(), unknownFieldPrefix), "\"")
+		return "商品包含未识别字段：" + field
+	}
+	return "商品数据解析失败：" + err.Error()
 }
 
 func (s *Server) adminDeleteProduct(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +149,36 @@ func (s *Server) adminUpdateShop(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) adminUsers(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.store.ListAdmins())
+}
+
+func (s *Server) adminUpdateRole(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, r, http.StatusBadRequest, "无效的管理员编号")
+		return
+	}
+	var body struct {
+		Role string `json:"role"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		writeError(w, r, http.StatusBadRequest, "请选择角色")
+		return
+	}
+	actor, err := s.store.VerifyAdminToken(extractToken(r))
+	if err != nil {
+		writeTokenError(w, r)
+		return
+	}
+	user, err := s.store.UpdateAdminRole(id, body.Role, actor)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	if err := s.store.LogAdminAction(actor, "admin.role.update", "admin", strconv.FormatInt(id, 10), body.Role, clientIP(r)); err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, user)
 }
 
 func (s *Server) adminCustomers(w http.ResponseWriter, r *http.Request) {
@@ -163,7 +235,12 @@ func (s *Server) adminSendNotification(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "请填写通知内容")
 		return
 	}
-	recipients, err := s.store.SendNotice(store.Notice{
+	actor, err := s.store.VerifyAdminToken(extractToken(r))
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	result, err := s.store.SendNotice(store.Notice{
 		TitleZh: body.TitleZh,
 		TitleEn: body.TitleEn,
 		TitleVi: body.TitleVi,
@@ -171,10 +248,57 @@ func (s *Server) adminSendNotification(w http.ResponseWriter, r *http.Request) {
 		BodyEn:  body.BodyEn,
 		BodyVi:  body.BodyVi,
 		Link:    body.Link,
-	}, body.AllCustomers, body.CustomerIDs)
+	}, body.AllCustomers, body.CustomerIDs, actor)
 	if err != nil {
 		writeStoreError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"recipients": recipients})
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) adminNotificationHistory(w http.ResponseWriter, r *http.Request) {
+	items, err := s.store.ListSentNotifications()
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (s *Server) adminNotificationRecipients(w http.ResponseWriter, r *http.Request) {
+	items, err := s.store.NotificationRecipients(r.PathValue("id"))
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (s *Server) adminInventoryMovements(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	items, err := s.store.InventoryMovements(r.URL.Query().Get("productId"), limit)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (s *Server) adminOperationsReport(w http.ResponseWriter, r *http.Request) {
+	report, err := s.store.OperationsReport(r.URL.Query().Get("startDate"), r.URL.Query().Get("endDate"))
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+func (s *Server) adminAuditLogs(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	items, err := s.store.AdminAuditLogs(limit)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
 }

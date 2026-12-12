@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { PrimaryDock, Row, Screen } from "../components/ui";
@@ -12,6 +12,12 @@ export function OrdersPage() {
   const navigate = useNavigate();
   const { t, count, statusLabel } = useI18n();
   const orders = useShopStore((state) => state.orders);
+  const refreshOrders=useShopStore((state)=>state.refreshOrders);
+  const ordersLoading=useShopStore((state)=>state.ordersLoading);
+  const ordersError=useShopStore((state)=>state.ordersError);
+  const [filter,setFilter]=useState<"all"|"pending"|"shipped"|"done"|"cancelled"|"returns">("all");
+  useEffect(()=>{void refreshOrders()},[refreshOrders]);
+  const filteredOrders=orders.filter(order=>filter==="all"?true:filter==="returns"?Boolean(order.returnStatus):order.status===filter);
   const pendingId = orders.find((order) => order.status === "pending")?.id;
 
   return (
@@ -22,11 +28,16 @@ export function OrdersPage() {
       dock={orders.length === 0 ? <PrimaryDock label={t("common.goShop")} onClick={() => navigate("/shop")} /> : undefined}
     >
       <StickyPageHeader title={t("orders.title")} onBack={() => navigate("/account")} backLabel={t("common.back")} tone="quiet" />
-      {orders.length === 0 ? (
+      {ordersError?<div className="request-state warning" role="alert"><span>{t("orders.copy.couldNotSyncOrdersShowing")}</span><button type="button" className="text-btn" onClick={()=>void refreshOrders()}>{t("orders.copy.retry")}</button></div>:null}
+      {ordersLoading&&orders.length===0?<div className="request-state" role="status">{t("orders.copy.loadingOrders")}</div>:orders.length === 0 ? (
         <p className="note">{t("orders.emptyDesc")}</p>
       ) : (
-        <div className="glass panel-list">
-          {orders.map((order) => (
+        <>
+        <div className="order-filter-row" role="tablist" aria-label={t("orders.title")}>
+          {(["all","pending","shipped","done","cancelled","returns"] as const).map((key)=><button type="button" role="tab" aria-selected={filter===key} className={filter===key?"order-filter active":"order-filter"} key={key} onClick={()=>setFilter(key)}>{key==="all"?t("common.all"):key==="returns"?t("orders.copy.afterSales"):statusLabel(key)}</button>)}
+        </div>
+        {filteredOrders.length===0?<div className="state-card"><p>{t("orders.copy.noOrdersInThisCategory")}</p><button type="button" className="text-btn" onClick={()=>setFilter("all")}>{t("orders.copy.viewAllOrders")}</button></div>:<div className="glass panel-list">
+          {filteredOrders.map((order) => (
             <Row
               key={order.id}
               icon="bag"
@@ -38,7 +49,8 @@ export function OrdersPage() {
               onClick={() => navigate(`/order/${order.id}`)}
             />
           ))}
-        </div>
+        </div>}
+        </>
       )}
     </Screen>
   );
@@ -47,7 +59,7 @@ export function OrdersPage() {
 export function OrderDetailPage() {
   const navigate = useNavigate();
   const openProduct = useProductNavigation();
-  const { t, L, unit, statusLabel, productText } = useI18n();
+  const { t, unit, statusLabel, productText } = useI18n();
   const { id = "" } = useParams();
   const orders = useShopStore((state) => state.orders);
   const products = useShopStore((state) => state.catalog.products);
@@ -55,6 +67,9 @@ export function OrderDetailPage() {
   const confirmReceipt = useShopStore((state) => state.confirmReceipt);
   const cancelOrder = useShopStore((state) => state.cancelOrder);
   const requestReturn = useShopStore((state) => state.requestReturn);
+  const refreshOrders=useShopStore((state)=>state.refreshOrders);
+  const ordersLoading=useShopStore((state)=>state.ordersLoading);
+  useEffect(()=>{void refreshOrders()},[id,refreshOrders]);
   const [receiptError, setReceiptError] = useState("");
   const [receiptPending, setReceiptPending] = useState(false);
   const order = orders.find((item) => item.id === id);
@@ -64,11 +79,14 @@ export function OrderDetailPage() {
     else navigate("/orders");
   };
 
+  if (!order && ordersLoading) {
+    return <Screen tone="quiet" variant="list" pcWidth="medium"><StickyPageHeader title={t("orders.detailTitle")} onBack={goBack} backLabel={t("common.back")} tone="quiet"/><p className="request-state" role="status">{t("orders.copy.loadingOrder")}</p></Screen>;
+  }
   if (!order) {
     return (
-      <Screen tone="quiet" variant="list" pcWidth="medium" dock={<PrimaryDock label={L("返回首页", "Back to Home", "Về trang chủ")} onClick={() => navigate("/")} />}>
-        <StickyPageHeader title={L("没有这单", "Order Not Found", "Không tìm thấy đơn")} onBack={goBack} backLabel={t("common.back")} tone="quiet" />
-        <p className="note">{L("它不在这台设备上。", "This order is not on this device.", "Đơn hàng không có trên thiết bị này.")}</p>
+      <Screen tone="quiet" variant="list" pcWidth="medium" dock={<PrimaryDock label={t("orders.copy.backToHome")} onClick={() => navigate("/")} />}>
+        <StickyPageHeader title={t("orders.copy.orderNotFound")} onBack={goBack} backLabel={t("common.back")} tone="quiet" />
+        <p className="note">{t("orders.copy.thisOrderIsNotOn")}</p>
       </Screen>
     );
   }
@@ -82,7 +100,7 @@ export function OrderDetailPage() {
     try {
       await confirmReceipt(order.id);
     } catch (cause) {
-      setReceiptError(cause instanceof Error ? cause.message : L("确认收货没有成功", "Could not confirm receipt", "Không thể xác nhận đã nhận"));
+      setReceiptError(cause instanceof Error ? cause.message : t("orders.copy.couldNotConfirmReceipt"));
     } finally {
       setReceiptPending(false);
     }
@@ -90,21 +108,21 @@ export function OrderDetailPage() {
 
   async function cancel() {
     if (!order) return;
-    const reason = window.prompt(L("请填写取消原因", "Why are you cancelling?", "Lý do hủy đơn?"));
+    const reason = window.prompt(t("orders.copy.whyAreYouCancelling"));
     if (reason === null) return;
     setReceiptPending(true); setReceiptError("");
     try { await cancelOrder(order.id, reason.trim()); }
-    catch (cause) { setReceiptError(cause instanceof Error ? cause.message : L("取消订单失败", "Could not cancel order", "Không thể hủy đơn")); }
+    catch (cause) { setReceiptError(cause instanceof Error ? cause.message : t("orders.copy.couldNotCancelOrder")); }
     finally { setReceiptPending(false); }
   }
 
   async function startReturn() {
     if (!order) return;
-    const reason = window.prompt(L("请描述售后问题（至少 5 个字）", "Describe the issue (at least 5 characters)", "Mô tả vấn đề (ít nhất 5 ký tự)"));
+    const reason = window.prompt(t("orders.copy.describeTheIssueAtLeast"));
     if (reason === null) return;
     setReceiptPending(true); setReceiptError("");
     try { await requestReturn(order.id, reason.trim()); }
-    catch (cause) { setReceiptError(cause instanceof Error ? cause.message : L("提交售后申请失败", "Could not submit return request", "Không thể gửi yêu cầu trả hàng")); }
+    catch (cause) { setReceiptError(cause instanceof Error ? cause.message : t("orders.copy.couldNotSubmitReturnRequest")); }
     finally { setReceiptPending(false); }
   }
 
@@ -126,13 +144,13 @@ export function OrderDetailPage() {
       dock={
         order.status === "shipped" ? (
           <PrimaryDock
-            label={receiptPending ? L("正在确认", "Confirming...", "Đang xác nhận...") : L("确认收货", "Confirm Receipt", "Xác nhận đã nhận")}
+            label={receiptPending ? t("orders.copy.confirming") : t("orders.copy.confirmReceipt")}
             disabled={receiptPending}
             loading={receiptPending}
             onClick={() => void receive()}
           />
         ) : (
-          <PrimaryDock label={L("返回首页", "Back to Home", "Về trang chủ")} onClick={() => navigate("/")} />
+          <PrimaryDock label={t("orders.copy.backToHome")} onClick={() => navigate("/")} />
         )
       }
     >
@@ -140,10 +158,10 @@ export function OrderDetailPage() {
       <div className="stack order-detail-stack">
         <section className="glass clear panel-hero">
           <div className="panel-head">
-            <strong>{L("流转进度", "Order Progress", "Tiến độ đơn hàng")}</strong>
+            <strong>{t("orders.copy.orderProgress")}</strong>
             <em>{statusLabel(order.status)}</em>
           </div>
-          {order.status === "cancelled" ? <p className="note">{L("订单已取消，库存已恢复。", "Order cancelled; inventory was released.", "Đơn đã hủy; tồn kho đã được hoàn lại.")}</p> : null}
+          {order.status === "cancelled" ? <p className="note">{t("orders.copy.orderCancelledInventoryWasReleased")}</p> : null}
           <div className="progress-row">
             <div className="progress-track">
               <div className="progress-fill" style={{ width: `${progress}%` }} />
@@ -152,16 +170,16 @@ export function OrderDetailPage() {
           </div>
           <div className="stamps">
             <div className="stamp">
-              <span>{L("已收下", "Placed", "Đã đặt")}</span>
-              <b>{L("已接单", "Confirmed", "Đã xác nhận")}</b>
+              <span>{t("orders.copy.placed")}</span>
+              <b>{t("orders.copy.confirmed")}</b>
             </div>
             <div className="stamp">
-              <span>{L("已发出", "Shipped", "Đang giao")}</span>
-              <b>{L("在路上", "In Transit", "Đang vận chuyển")}</b>
+              <span>{t("orders.copy.shipped")}</span>
+              <b>{t("orders.copy.inTransit")}</b>
             </div>
             <div className="stamp">
-              <span>{L("已完成", "Delivered", "Hoàn tất")}</span>
-              <b>{L("已送到", "Arrived", "Đã nhận")}</b>
+              <span>{t("orders.copy.delivered")}</span>
+              <b>{t("orders.copy.arrived")}</b>
             </div>
           </div>
         </section>
@@ -183,18 +201,19 @@ export function OrderDetailPage() {
           })}
         </div>
         <div className="glass panel-list order-detail-meta">
-          <Row title={L("订单号", "Order ID", "Mã đơn")} value={`${order.id} · ${formatMonthDay(order.createdAt)}`} />
-          <Row title={L("实付金额", "Total Paid", "Tổng thanh toán")} value={formatYuan(order.total)} />
+          <Row title={t("orders.copy.orderId")} value={`${order.id} · ${formatMonthDay(order.createdAt)}`} />
+          {order.discountAmount ? <Row title={t("checkout.discount")} value={`−${formatYuan(order.discountAmount)}`} /> : null}
+          <Row title={t("orders.copy.totalPaid")} value={formatYuan(order.total)} />
           <Row title={t("checkout.recipient")} value={order.contact.name} />
           <Row title={t("checkout.phone")} value={order.contact.phone} />
           <Row title={t("checkout.address")} value={order.contact.address} />
-          {order.carrier ? <Row title={L("物流公司", "Carrier", "Đơn vị vận chuyển")} value={order.carrier} /> : null}
-          {order.trackingNumber ? <Row title={L("运单号", "Tracking number", "Mã vận đơn")} value={order.trackingNumber} /> : null}
+          {order.carrier ? <Row title={t("orders.copy.carrier")} value={order.carrier} /> : null}
+          {order.trackingNumber ? <Row title={t("orders.copy.trackingNumber")} value={order.trackingNumber} /> : null}
           {order.contact.note ? <Row title={t("checkout.note")} value={order.contact.note} /> : null}
         </div>
-        {order.status === "pending" ? <button type="button" className="text-btn" disabled={receiptPending} onClick={() => void cancel()}>{L("取消订单", "Cancel order", "Hủy đơn hàng")}</button> : null}
-        {order.status === "done" && !order.returnStatus ? <button type="button" className="text-btn" disabled={receiptPending} onClick={() => void startReturn()}>{L("申请退货 / 售后", "Request a return", "Yêu cầu trả hàng")}</button> : null}
-        {order.returnStatus ? <p className="note">{L("售后状态", "Return request", "Yêu cầu trả hàng")}: {order.returnStatus === "requested" ? L("审核中", "Under review", "Đang xem xét") : order.returnStatus === "approved" ? L("已通过", "Approved", "Đã duyệt") : L("未通过", "Declined", "Bị từ chối")} {order.returnReason ? `· ${order.returnReason}` : ""}</p> : null}
+        {order.status === "pending" ? <button type="button" className="text-btn" disabled={receiptPending} onClick={() => void cancel()}>{t("orders.copy.cancelOrder")}</button> : null}
+        {order.status === "done" && !order.returnStatus ? <button type="button" className="text-btn" disabled={receiptPending} onClick={() => void startReturn()}>{t("orders.copy.requestAReturn")}</button> : null}
+        {order.returnStatus ? <section className="glass aftersales-status" aria-live="polite"><div className="panel-head"><strong>{t("orders.copy.afterSalesProgress")}</strong><em>{order.returnStatus === "requested" ? t("orders.copy.underReview") : order.returnStatus === "approved" ? t("orders.copy.requestApproved") : t("orders.copy.requestDeclined")}</em></div><div className="aftersales-track"><span className="aftersales-track-fill" style={{width:order.returnStatus==="requested"?"50%":"100%"}}/></div><div className="aftersales-stages"><span className="is-done">{t("orders.copy.submitted")}</span><span className={order.returnStatus!=="requested"?"is-done":""}>{t("orders.copy.review")}</span><span>{t("orders.copy.refundReturn")}</span></div>{order.returnReason?<p className="note aftersales-reason"><b>{t("orders.copy.requestReason")}</b> {order.returnReason}</p>:null}{order.returnStatus==="approved"?<p className="note">{t("orders.copy.thisShowsTheReviewDecision")}</p>:null}<button type="button" className="text-btn" onClick={()=>navigate("/support")}>{t("orders.copy.contactSupport")}</button></section>:null}
         {receiptError ? <p className="form-error">{receiptError}</p> : null}
         <button type="button" className="text-btn order-reorder-btn" onClick={reorder}>
           {t("orders.reorder")}

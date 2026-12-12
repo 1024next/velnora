@@ -23,11 +23,13 @@ type AdminLoginRequest struct {
 type AdminRegisterRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
+	Role     string `json:"role"`
 }
 
 type CreateOrderRequest struct {
-	Items   []store.ItemIn `json:"items"`
-	Contact store.Contact  `json:"contact"`
+	Items    []store.ItemIn `json:"items"`
+	Contact  store.Contact  `json:"contact"`
+	CouponID int64          `json:"couponId"`
 }
 
 type CreateReviewRequest struct {

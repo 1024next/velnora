@@ -1,3 +1,4 @@
+import { useCallback, useMemo } from "react";
 import { useShopStore } from "../../stores/useShopStore";
 import type { Category, OrderStatus, Product } from "../../types/shop";
 import { en } from "./en";
@@ -23,7 +24,7 @@ export function useI18n() {
   const locale = useShopStore((state) => state.locale);
   const setLocale = useShopStore((state) => state.setLocale);
 
-  const t = (key: MessageKey, params?: Record<string, string | number>): string => {
+  const t = useCallback((key: MessageKey, params?: Record<string, string | number>): string => {
     let text: string = messages[locale][key] ?? messages.zh[key] ?? key;
     if (params) {
       for (const [k, v] of Object.entries(params)) {
@@ -31,17 +32,15 @@ export function useI18n() {
       }
     }
     return text;
-  };
+  }, [locale]);
 
-  const L = (zhText: string, enText: string, viText: string): string =>
-    locale === "vi" ? viText : locale === "en" ? enText : zhText;
-  const formatPrice = (cny: number): string => formatPriceByLocale(cny, locale);
-  const priceParts = (cny: number) => pricePartsByLocale(cny, locale);
-  const count = (n: number, kind: CountKind): string => formatCountByLocale(n, kind, locale);
-  const unit = (zhUnit: string): string => localizeUnit(zhUnit, locale);
-  const catLabel = (category: Category): string => t(`cat.${category}` as MessageKey);
-  const statusLabel = (status: OrderStatus): string => t(`orders.status.${status}` as MessageKey);
-  const productText = (product: Product, field: "name" | "summary" | "note" | "series"): string => {
+  const formatPrice = useCallback((cny: number): string => formatPriceByLocale(cny, locale), [locale]);
+  const priceParts = useCallback((cny: number) => pricePartsByLocale(cny, locale), [locale]);
+  const count = useCallback((n: number, kind: CountKind): string => formatCountByLocale(n, kind, locale), [locale]);
+  const unit = useCallback((zhUnit: string): string => localizeUnit(zhUnit, locale), [locale]);
+  const catLabel = useCallback((category: Category): string => t(`cat.${category}` as MessageKey), [t]);
+  const statusLabel = useCallback((status: OrderStatus): string => t(`orders.status.${status}` as MessageKey), [t]);
+  const productText = useCallback((product: Product, field: "name" | "summary" | "note" | "series"): string => {
     if (locale === "vi") {
       const viText = field === "name" ? product.nameVi : field === "summary" ? product.summaryVi : field === "note" ? product.noteVi : product.seriesVi;
       if (viText) return viText;
@@ -53,7 +52,10 @@ export function useI18n() {
       if (field === "series" && product.seriesEn) return product.seriesEn;
     }
     return product[field];
-  };
+  }, [locale]);
 
-  return { locale, setLocale, t, L, formatPrice, priceParts, count, unit, catLabel, statusLabel, productText };
+  return useMemo(
+    () => ({ locale, setLocale, t, formatPrice, priceParts, count, unit, catLabel, statusLabel, productText }),
+    [locale, setLocale, t, formatPrice, priceParts, count, unit, catLabel, statusLabel, productText],
+  );
 }

@@ -70,7 +70,7 @@ func (s *Store) ProductRatings() map[string]float64 {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	rows, err := s.db.QueryContext(ctx, `SELECT product_id, AVG(rating) FROM product_reviews GROUP BY product_id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT product_id, AVG(rating) FROM product_reviews WHERE status = 'visible' GROUP BY product_id`)
 	if err != nil {
 		return out
 	}
@@ -257,10 +257,19 @@ func (s *Store) Product(id string) (Product, error) {
 	return product, err
 }
 
-func (s *Store) SaveProduct(id string, product Product, creating bool) (Product, error) {
+func (s *Store) SaveProduct(id string, product Product, creating bool, actor AdminUser) (Product, error) {
 	label, ok := categoryLabels[product.Category]
-	if !ok || strings.TrimSpace(product.Name) == "" || product.Price < 0 || product.Stock < 0 {
-		return Product{}, ErrInvalid
+	if !ok {
+		return Product{}, errors.New("请选择有效的商品分类")
+	}
+	if strings.TrimSpace(product.Name) == "" {
+		return Product{}, errors.New("商品名称不能为空")
+	}
+	if product.Price < 0 {
+		return Product{}, errors.New("商品价格不能小于 0")
+	}
+	if product.Stock < 0 {
+		return Product{}, errors.New("库存不能小于 0")
 	}
 	product.Name = strings.TrimSpace(product.Name)
 	product.SeoTitle = strings.TrimSpace(product.SeoTitle)
@@ -276,6 +285,7 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 	if strings.TrimSpace(product.Unit) == "" {
 		product.Unit = "件"
 	}
+	product.StockReason = strings.TrimSpace(product.StockReason)
 	// Keep Image (cover) and Images (gallery) strictly in sync.
 	cleanImages := make([]string, 0, len(product.Images)+1)
 	seen := map[string]bool{}
@@ -332,6 +342,12 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 					return Product{}, errors.New("首页主推最多选择 5 件商品")
 				}
 			}
+			if product.Stock > 0 {
+				if product.StockReason == "" {
+					product.StockReason = "初始库存"
+				}
+				s.inventoryMovements = append(s.inventoryMovements, InventoryMovement{ProductID: product.ID, ProductName: product.Name, Delta: product.Stock, StockAfter: product.Stock, Reason: product.StockReason, ActorType: "admin", ActorID: actor.ID, ActorName: actor.Username, CreatedAt: formatCustomerTime(time.Now())})
+			}
 			s.catalog.Products = append(s.catalog.Products, product)
 			return product, nil
 		}
@@ -357,6 +373,13 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 				return Product{}, errors.New("首页主推最多选择 5 件商品")
 			}
 		}
+		before := s.catalog.Products[idx]
+		if before.Stock != product.Stock && product.StockReason == "" {
+			return Product{}, errors.New("请填写库存变更原因")
+		}
+		if before.Stock != product.Stock {
+			s.inventoryMovements = append(s.inventoryMovements, InventoryMovement{ProductID: id, ProductName: product.Name, Delta: product.Stock - before.Stock, StockBefore: before.Stock, StockAfter: product.Stock, Reason: product.StockReason, ActorType: "admin", ActorID: actor.ID, ActorName: actor.Username, CreatedAt: formatCustomerTime(time.Now())})
+		}
 		s.catalog.Products[idx] = product
 		return product, nil
 	}
@@ -368,6 +391,17 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		return Product{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	var oldStock int
+	if creating {
+		oldStock = 0
+	} else if err := tx.QueryRowContext(ctx, `SELECT stock FROM products WHERE id = ? FOR UPDATE`, id).Scan(&oldStock); errors.Is(err, sql.ErrNoRows) {
+		return Product{}, ErrNotFound
+	} else if err != nil {
+		return Product{}, err
+	}
+	if oldStock != product.Stock && !creating && product.StockReason == "" {
+		return Product{}, errors.New("请填写库存变更原因")
+	}
 
 	if product.Featured {
 		var featuredCount int
@@ -422,6 +456,15 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 		if err != nil {
 			return Product{}, err
 		}
+		if product.Stock > 0 {
+			reason := product.StockReason
+			if reason == "" {
+				reason = "初始库存"
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO inventory_movements (product_id, delta, stock_before, stock_after, reason, actor_type, actor_id, actor_name) VALUES (?, ?, 0, ?, ?, 'admin', ?, ?)`, product.ID, product.Stock, product.Stock, reason, actor.ID, actor.Username); err != nil {
+				return Product{}, err
+			}
+		}
 	} else {
 		product.ID = id
 		res, err := tx.ExecContext(
@@ -449,6 +492,11 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 				return Product{}, ErrNotFound
 			}
 		}
+		if oldStock != product.Stock {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO inventory_movements (product_id, delta, stock_before, stock_after, reason, actor_type, actor_id, actor_name) VALUES (?, ?, ?, ?, ?, 'admin', ?, ?)`, product.ID, product.Stock-oldStock, oldStock, product.Stock, product.StockReason, actor.ID, actor.Username); err != nil {
+				return Product{}, err
+			}
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -456,6 +504,51 @@ func (s *Store) SaveProduct(id string, product Product, creating bool) (Product,
 	}
 	s.invalidateCatalog(ctx)
 	return product, nil
+}
+
+func (s *Store) InventoryMovements(productID string, limit int) ([]InventoryMovement, error) {
+	productID = strings.TrimSpace(productID)
+	if limit < 1 || limit > 500 {
+		limit = 100
+	}
+	if s.db == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		out := make([]InventoryMovement, 0)
+		for i := len(s.inventoryMovements) - 1; i >= 0 && len(out) < limit; i-- {
+			item := s.inventoryMovements[i]
+			if productID == "" || item.ProductID == productID {
+				out = append(out, item)
+			}
+		}
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	query := `SELECT m.id,m.product_id,p.name,m.delta,m.stock_before,m.stock_after,m.reason,m.reference_type,m.reference_id,m.actor_type,m.actor_id,m.actor_name,m.created_at FROM inventory_movements m LEFT JOIN products p ON p.id=m.product_id`
+	args := []any{}
+	if productID != "" {
+		query += ` WHERE m.product_id=?`
+		args = append(args, productID)
+	}
+	query += ` ORDER BY m.created_at DESC,m.id DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]InventoryMovement, 0)
+	for rows.Next() {
+		var item InventoryMovement
+		var created time.Time
+		if err := rows.Scan(&item.ID, &item.ProductID, &item.ProductName, &item.Delta, &item.StockBefore, &item.StockAfter, &item.Reason, &item.ReferenceType, &item.ReferenceID, &item.ActorType, &item.ActorID, &item.ActorName, &created); err != nil {
+			return nil, err
+		}
+		item.CreatedAt = formatCustomerTime(created)
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) UpdateShop(shop Shop) (Shop, error) {

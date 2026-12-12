@@ -15,10 +15,9 @@ export function AuthPage() {
   const register = useShopStore((state) => state.register);
 
   const locationState = location.state as AuthLocationState | null;
-  const initialMode = locationState?.mode ?? "login";
+  const mode: AuthMode = location.pathname === "/register" ? "register" : "login";
   const from = locationState?.from ?? "/account";
 
-  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [phone, setPhone] = useState("");
   const [nickname, setNickname] = useState("");
   const [password, setPassword] = useState("");
@@ -28,8 +27,8 @@ export function AuthPage() {
   const [pending, setPending] = useState(false);
 
   function switchMode(next: AuthMode) {
-    setMode(next);
     setError("");
+    navigate(`${next === "register" ? "/register" : "/login"}${location.search}`, { replace: true, state: locationState });
   }
 
   async function submit() {

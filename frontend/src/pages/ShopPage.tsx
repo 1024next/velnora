@@ -18,6 +18,7 @@ import {
   shopViewCache,
   toggleShopSort,
   type ShopSortKey,
+  type ShopFilters,
   type ShopViewMode,
 } from "../lib/shopView";
 import { useShopStore } from "../stores/useShopStore";
@@ -28,13 +29,20 @@ export function ShopPage() {
   const openProduct = useProductNavigation();
   const navigationType = useNavigationType();
   const { category } = useParams();
-  const { locale, t, L, formatPrice, catLabel, productText } = useI18n();
+  const { locale, t, formatPrice, catLabel, productText } = useI18n();
   const shop = useShopStore((state) => state.catalog.shop);
   const products = useShopStore((state) => state.catalog.products);
   const cachedView = shopViewCache.get(category || "all");
   const restoreCachedView = navigationType === "POP" && Boolean(cachedView?.shown.length);
   const [query, setQuery] = useState(() => restoreCachedView ? cachedView?.query ?? "" : "");
   const [sort, setSort] = useState<string>(() => restoreCachedView ? cachedView?.sort ?? "default" : "default");
+  const defaultFilters: ShopFilters = { priceMin: "", priceMax: "", inStock: false, minRating: 0 };
+  const [filters, setFilters] = useState<ShopFilters>(() => restoreCachedView ? cachedView?.filters ?? defaultFilters : defaultFilters);
+  const [draftFilters, setDraftFilters] = useState<ShopFilters>(filters);
+  const [filterError, setFilterError] = useState("");
+  const [listingError, setListingError] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const [view, setView] = useState<ShopViewMode>(() => restoreCachedView ? cachedView?.view ?? "grid" : "grid");
   const [shown, setShown] = useState<Product[]>(() => {
     if (restoreCachedView) return cachedView?.shown ?? [];
@@ -61,7 +69,9 @@ export function ShopPage() {
 
   const activeCategory: "all" | Category =
     isShopCategory(category) ? category : "all";
-  const previousListingCriteria = useRef(`${needle}|${sort}`);
+  const criteriaKey = `${activeCategory}|${needle}|${sort}|${JSON.stringify(filters)}`;
+  const previousListingCriteria = useRef(criteriaKey);
+  const currentListingRequest = useRef(criteriaKey);
 
   const shopSeo = useMemo(() => {
     const shopName = shop.name || "Velnora";
@@ -71,17 +81,9 @@ export function ShopPage() {
     const path = isCat ? `/shop/${activeCategory}` : "/shop";
     const title = `${catName} — ${shopName}`;
     const description = isCat
-      ? L(
-          `探索 ${shopName} ${catName}系列全部手作好物，天然材质与匠心工艺。`,
-          `Explore handcrafted ${catName} curated by ${shopName}.`,
-          `Khám phá bộ sưu tập ${catName} thủ công tại ${shopName}.`,
-        )
+      ? t("shop.copy.exploreHandcraftedCategoryCuratedBy", { shopName: shopName, category: catName })
       : shop.seoDescription ||
-        L(
-          `浏览 ${shopName} 全部香品与艾草、茶与饮、器物、织物与家居商品。`,
-          `Browse fragrance, tea, objects, textiles, and home goods at ${shopName}.`,
-          `Xem hương thơm, trà, đồ dùng, vải vóc và gia dụng tại ${shopName}.`,
-        );
+        t("shop.copy.browseFragranceTeaObjectsTextiles", { shopName: shopName });
 
     const breadcrumbs = [
       { "@type": "ListItem", position: 1, name: t("tab.home"), item: `${origin}/` },
@@ -112,7 +114,7 @@ export function ShopPage() {
         },
       ],
     };
-  }, [L, activeCategory, catLabel, locale, shop.name, shop.seoDescription, shop.seoKeywords, shop.siteUrl, t]);
+  }, [t, activeCategory, catLabel, locale, shop.name, shop.seoDescription, shop.seoKeywords, shop.siteUrl, t]);
 
   usePageSeo(shopSeo);
 
@@ -125,15 +127,15 @@ export function ShopPage() {
   }, []);
 
   useEffect(() => {
-    if (shown.length || loadingPage || products.length === 0) return;
+    if (shown.length || loadingPage || products.length === 0 || listingError || needle || sort !== "default" || filters.priceMin || filters.priceMax || filters.inStock || filters.minRating) return;
     setShown(products.filter((p) => activeCategory === "all" || p.category === activeCategory));
     setTotal(products.filter((p) => activeCategory === "all" || p.category === activeCategory).length);
-  }, [activeCategory, loadingPage, products, shown.length]);
+  }, [activeCategory, filters, listingError, loadingPage, needle, products, shown.length, sort]);
 
   useEffect(() => {
     rememberProducts(shown);
-    shopViewCache.set(category || "all", { shown, total, page, hasMore, query, sort, view });
-  }, [category, hasMore, page, query, shown, sort, total, view]);
+    shopViewCache.set(category || "all", { shown, total, page, hasMore, query, sort, view, filters });
+  }, [category, filters, hasMore, page, query, shown, sort, total, view]);
 
   const settledCategory = useRef(restoreCachedView || activeCategory === "all" ? activeCategory : "");
   if (settledCategory.current !== activeCategory) {
@@ -144,6 +146,10 @@ export function ShopPage() {
       setTotal(cached.total);
       setPage(cached.page);
       setHasMore(cached.hasMore);
+      setQuery(cached.query);
+      setSort(cached.sort);
+      setView(cached.view);
+      setFilters(cached.filters ?? defaultFilters);
       setCategoryLoading(false);
     } else if (!categoryLoading) {
       setCategoryLoading(true);
@@ -151,10 +157,11 @@ export function ShopPage() {
   }
 
   useEffect(() => {
-    const criteria = `${needle}|${sort}`;
+    const criteria = criteriaKey;
+    currentListingRequest.current = criteria;
     const criteriaChanged = previousListingCriteria.current !== criteria;
     previousListingCriteria.current = criteria;
-    if (restoreCachedView && sort === cachedView?.sort && query === cachedView?.query) {
+    if (restoreCachedView && sort === cachedView?.sort && query === cachedView?.query && JSON.stringify(filters) === JSON.stringify(cachedView?.filters ?? defaultFilters)) {
       if (criteriaChanged) window.requestAnimationFrame(scrollResultsToTop);
       return;
     }
@@ -164,10 +171,15 @@ export function ShopPage() {
     const timer = window.setTimeout(async () => {
       setLoadingPage(true);
       try {
+        setListingError(false);
         const data = await catalogApi.products({
           page: 1,
           pageSize: 24,
           sort,
+          priceMin: filters.priceMin ? Number(filters.priceMin) : undefined,
+          priceMax: filters.priceMax ? Number(filters.priceMax) : undefined,
+          inStock: filters.inStock,
+          minRating: filters.minRating || undefined,
           category: activeCategory === "all" ? undefined : activeCategory,
           q: needle || undefined,
         }, locale);
@@ -178,10 +190,10 @@ export function ShopPage() {
         setHasMore(Boolean(data.hasMore));
       } catch {
         if (!active) return;
-        const fallback = products.filter((p) => (activeCategory === "all" ? true : p.category === activeCategory));
-        setShown(fallback);
-        setTotal(fallback.length);
+        setShown([]);
+        setTotal(0);
         setHasMore(false);
+        setListingError(true);
       } finally {
         if (active) {
           setLoadingPage(false);
@@ -199,26 +211,33 @@ export function ShopPage() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [activeCategory, locale, needle, products, query, restoreCachedView, scrollResultsToTop, sort]);
+  }, [activeCategory, criteriaKey, filters, locale, needle, query, restoreCachedView, retryKey, scrollResultsToTop, sort]);
 
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !hasMore || loadingPage) return;
+    if (!el || !hasMore || loadingPage || loadMoreError) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries[0]?.isIntersecting || loadingMoreRef.current) return;
         loadingMoreRef.current = true;
         setLoadingPage(true);
         setLoadingMore(true);
+        const requestCriteria = criteriaKey;
         const nextPage = page + 1;
         catalogApi.products({
           page: nextPage,
           pageSize: 24,
           sort,
+          priceMin: filters.priceMin ? Number(filters.priceMin) : undefined,
+          priceMax: filters.priceMax ? Number(filters.priceMax) : undefined,
+          inStock: filters.inStock,
+          minRating: filters.minRating || undefined,
           category: activeCategory === "all" ? undefined : activeCategory,
           q: needle || undefined,
         }, locale)
           .then((data) => {
+            if (currentListingRequest.current !== requestCriteria) return;
+            setLoadMoreError(false);
             if (!Array.isArray(data.items)) return;
             setShown((prev) => {
               const seen = new Set(prev.map((p) => p.id));
@@ -227,18 +246,48 @@ export function ShopPage() {
             setPage(data.page ?? nextPage);
             setHasMore(Boolean(data.hasMore));
           })
-          .catch(() => {})
+          .catch(() => {
+            if (currentListingRequest.current === requestCriteria) setLoadMoreError(true);
+          })
           .finally(() => {
             loadingMoreRef.current = false;
-            setLoadingPage(false);
-            setLoadingMore(false);
+            if (currentListingRequest.current === requestCriteria) {
+              setLoadingPage(false);
+              setLoadingMore(false);
+            }
           });
       },
       { rootMargin: "240px" },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [activeCategory, hasMore, loadingPage, locale, needle, page, sort]);
+  }, [activeCategory, criteriaKey, filters, hasMore, loadMoreError, loadingPage, locale, needle, page, sort]);
+
+  function applyFilters() {
+    const min = draftFilters.priceMin ? Number(draftFilters.priceMin) : 0;
+    const max = draftFilters.priceMax ? Number(draftFilters.priceMax) : 0;
+    if ((min && (!Number.isFinite(min) || min < 0)) || (max && (!Number.isFinite(max) || max < 0)) || (min && max && min > max)) {
+      setFilterError(t("shop.copy.checkThePriceRange"));
+      return;
+    }
+    setFilterError("");
+    setFilters({ ...draftFilters, priceMin: min ? String(Math.round(min)) : "", priceMax: max ? String(Math.round(max)) : "" });
+    setSortOpen(false);
+  }
+
+  async function retryMore() {
+    if (loadingMoreRef.current) return;
+    const requestCriteria = criteriaKey;
+    const nextPage = page + 1;
+    loadingMoreRef.current = true; setLoadingMore(true); setLoadMoreError(false);
+    try {
+      const data = await catalogApi.products({ page: nextPage, pageSize: 24, sort, category: activeCategory === "all" ? undefined : activeCategory, q: needle || undefined, priceMin: filters.priceMin ? Number(filters.priceMin) : undefined, priceMax: filters.priceMax ? Number(filters.priceMax) : undefined, inStock: filters.inStock, minRating: filters.minRating || undefined }, locale);
+      if (currentListingRequest.current !== requestCriteria) return;
+      setShown((prev) => { const seen = new Set(prev.map((p) => p.id)); return [...prev, ...data.items.filter((item) => !seen.has(item.id))]; });
+      setPage(data.page ?? nextPage); setHasMore(Boolean(data.hasMore));
+    } catch { if (currentListingRequest.current === requestCriteria) setLoadMoreError(true); }
+    finally { loadingMoreRef.current = false; if (currentListingRequest.current === requestCriteria) setLoadingMore(false); }
+  }
 
   useEffect(() => {
     if (sessionStorage.getItem("velnora-focus-search") !== "1") return;
@@ -262,7 +311,7 @@ export function ShopPage() {
   return (
     <Screen tone="quiet" variant="list" dock={<TabBar current="shop" />}>
       <header className={headerStuck ? "shop-sticky-header is-stuck" : "shop-sticky-header"}>
-        <div className="segment shop-cat-bar" role="tablist" aria-label={L("分类", "Categories", "Danh mục")}>
+        <div className="segment shop-cat-bar" role="tablist" aria-label={t("shop.copy.categories")}>
           <button
             type="button"
             className={activeCategory === "all" ? "shop-cat-pin active" : "shop-cat-pin"}
@@ -297,11 +346,11 @@ export function ShopPage() {
         </label>
 
         <div className="filter-bar">
-          <button type="button" className="chip shop-filter-pin" aria-expanded={sortOpen} onClick={() => { setDraftSort(sort); setSortOpen(true); }}>
-            {L("筛选", "Filter", "Lọc")}
+          <button type="button" className="chip shop-filter-pin" aria-expanded={sortOpen} onClick={() => { setDraftSort(sort); setDraftFilters(filters); setFilterError(""); setSortOpen(true); }}>
+            {t("shop.copy.filter")}{(filters.priceMin || filters.priceMax || filters.inStock || filters.minRating) ? " ·" : ""}
           </button>
           <div className="sort-menu-wrap">
-            {selectedSorts.length === 0 ? <button type="button" className="chip active" onClick={() => { setDraftSort(sort); setSortOpen(true); }}>{t("shop.sortDefault")}</button> : selectedSorts.map((key) => <span key={key} className="selected-sort-wrap"><button type="button" className="chip active" onClick={() => { setDraftSort(sort); setSortOpen(true); }}>{key === "price-asc" ? t("shop.sortPriceAsc") : key === "price-desc" ? t("shop.sortPriceDesc") : key === "sales-desc" ? t("shop.sortSales") : t("shop.sortRating")}</button><button type="button" className="selected-sort-remove" aria-label={L("移除筛选", "Remove filter", "Xóa bộ lọc")} onClick={() => setSort(selectedSorts.filter((item) => item !== key).join(",") || "default")}><Icon name="x" size={10} /></button></span>)}
+            {selectedSorts.length === 0 ? <button type="button" className="chip active" onClick={() => { setDraftSort(sort); setSortOpen(true); }}>{t("shop.sortDefault")}</button> : selectedSorts.map((key) => <span key={key} className="selected-sort-wrap"><button type="button" className="chip active" onClick={() => { setDraftSort(sort); setSortOpen(true); }}>{key === "price-asc" ? t("shop.sortPriceAsc") : key === "price-desc" ? t("shop.sortPriceDesc") : key === "sales-desc" ? t("shop.sortSales") : t("shop.sortRating")}</button><button type="button" className="selected-sort-remove" aria-label={t("shop.copy.removeFilter")} onClick={() => setSort(selectedSorts.filter((item) => item !== key).join(",") || "default")}><Icon name="x" size={10} /></button></span>)}
           </div>
           <button
             type="button"
@@ -316,24 +365,29 @@ export function ShopPage() {
 
       <div ref={resultsTopRef} aria-hidden="true" style={{ height: 0 }} />
 
-      {sortOpen ? <Sheet title={L("筛选排序", "Filter & sort", "Lọc và sắp xếp")} onClose={() => setSortOpen(false)}>
+      {sortOpen ? <Sheet title={t("shop.copy.filterSort")} onClose={() => setSortOpen(false)}>
         <div className="sort-sheet-options"><button type="button" className={draftSort === "default" ? "sort-option active" : "sort-option"} onClick={() => toggleSort("default")}>{t("shop.sortDefault")}</button>{shopSortOptions.map((key) => (
           <button key={key} type="button" role="checkbox" aria-checked={draftSorts.includes(key)} className={draftSorts.includes(key) ? "sort-option active" : "sort-option"} onClick={() => toggleSort(key)}>
             <span className="sort-check">{draftSorts.includes(key) ? "✓" : ""}</span> {key === "price-asc" ? t("shop.sortPriceAsc") : key === "price-desc" ? t("shop.sortPriceDesc") : key === "sales-desc" ? t("shop.sortSales") : t("shop.sortRating")}
           </button>
         ))}</div>
-        <button type="button" className="primary sort-done" onClick={() => { setSort(draftSort); setSortOpen(false); }}>{L("完成", "Done", "Xong")}</button>
+        <section className="shop-filter-section"><h3>{t("shop.copy.priceRange")}</h3><div className="shop-price-range"><label>{t("shop.copy.min")}<input type="number" inputMode="numeric" min="0" value={draftFilters.priceMin} onChange={(e)=>setDraftFilters(v=>({...v,priceMin:e.target.value}))} placeholder="0" /></label><span>—</span><label>{t("shop.copy.max")}<input type="number" inputMode="numeric" min="0" value={draftFilters.priceMax} onChange={(e)=>setDraftFilters(v=>({...v,priceMax:e.target.value}))} placeholder="∞" /></label></div></section>
+        <section className="shop-filter-section"><h3>{t("shop.copy.availability")}</h3><button type="button" role="checkbox" aria-checked={draftFilters.inStock} className={draftFilters.inStock?"sort-option active":"sort-option"} onClick={()=>setDraftFilters(v=>({...v,inStock:!v.inStock}))}><span className="sort-check">{draftFilters.inStock?"✓":""}</span>{t("shop.copy.inStockOnly")}</button></section>
+        <section className="shop-filter-section"><h3>{t("shop.copy.minimumRating")}</h3><div className="shop-rating-options">{[0,3,4,5].map((rating)=><button type="button" key={rating} className={draftFilters.minRating===rating?"chip active":"chip"} aria-pressed={draftFilters.minRating===rating} onClick={()=>setDraftFilters(v=>({...v,minRating:rating}))}>{rating===0?t("shop.copy.any"): `${rating} ★+`}</button>)}</div></section>
+        {filterError ? <p className="form-error">{filterError}</p> : null}
+        <div className="shop-filter-actions"><button type="button" className="secondary" onClick={()=>{setDraftSort("default");setDraftFilters(defaultFilters);setFilterError("")}}>{t("shop.copy.reset")}</button><button type="button" className="primary sort-done" onClick={()=>{setSort(draftSort);applyFilters()}}>{t("shop.copy.apply")}</button></div>
       </Sheet> : null}
 
       {categoryLoading ? (
         <ProductLoadingSkeleton
           layout={view}
           count={view === "grid" ? 6 : 4}
-          label={L("商品加载中", "Loading products", "Đang tải sản phẩm")}
+          label={t("shop.copy.loadingProducts")}
         />
       ) : null}
 
-      {!categoryLoading && !loadingPage && total === 0 ? <p className="note empty-copy">{t("shop.empty")}</p> : null}
+      {!categoryLoading && !loadingPage && listingError ? <div className="state-card"><p>{t("shop.copy.productsCouldNotBeLoaded")}</p><button type="button" className="secondary" onClick={()=>setRetryKey(v=>v+1)}>{t("shop.copy.retry")}</button></div> : null}
+      {!categoryLoading && !loadingPage && total === 0 && !listingError ? <div className="state-card empty-copy"><p>{t("shop.empty")}</p><button type="button" className="secondary" onClick={()=>{setQuery("");setFilters(defaultFilters);setSort("default")}}>{t("shop.copy.clearSearchAndFilters")}</button></div> : null}
 
       {!categoryLoading && shown.length > 0 && view === "grid" ? (
         <div className="product-grid">
@@ -359,14 +413,14 @@ export function ShopPage() {
                 <h3 className="product-card-name">{productText(product, "name")}</h3>
                 <p className="product-card-sub">
                   <span style={product.featured ? { color: "var(--amber)", fontWeight: 600 } : undefined}>
-                    {product.featured ? L("今日主推", "Featured", "Nổi bật") : catLabel(product.category)}
+                    {product.featured ? t("shop.copy.featured") : catLabel(product.category)}
                   </span>{" "}
                   · {productText(product, "summary")}
                 </p>
                 <div className="product-card-foot">
                   <span className="product-card-price">{formatPrice(product.price)}</span>
                   <span className="product-card-stock">
-                    {L(`已售 ${soldCount(product.id)}`, `${soldCount(product.id)} sold`, `Đã bán ${soldCount(product.id)}`)}
+                    {t("shop.copy.nSold", { n: soldCount(product.id) })}
                   </span>
                 </div>
               </div>
@@ -398,14 +452,14 @@ export function ShopPage() {
                   {product.origin ? <span className="product-list-tag">{product.origin}</span> : null}
                   {product.featured ? (
                     <span className="product-list-tag" style={{ color: "var(--amber)", fontWeight: 600 }}>
-                      {L("今日主推", "Featured", "Nổi bật")}
+                      {t("shop.copy.featured")}
                     </span>
                   ) : null}
                 </div>
                 <div className="product-list-foot">
                   <span className="product-list-price">{formatPrice(product.price)}</span>
                   <span className="product-list-stock">
-                    {L(`已售 ${soldCount(product.id)}`, `${soldCount(product.id)} sold`, `Đã bán ${soldCount(product.id)}`)}
+                    {t("shop.copy.nSold", { n: soldCount(product.id) })}
                   </span>
                 </div>
               </div>
@@ -420,13 +474,14 @@ export function ShopPage() {
           role={loadingMore ? "status" : undefined}
           aria-live={loadingMore ? "polite" : undefined}
         >
-          {loadingMore ? <><LoadingMark /><span>{L("正在加载更多商品", "Loading more products", "Đang tải thêm sản phẩm")}</span></> : null}
+          {loadingMore ? <><LoadingMark /><span>{t("shop.copy.loadingMoreProducts")}</span></> : null}
         </div>
       ) : null}
 
       {!categoryLoading && total > 0 && hasMore ? (
         <div ref={sentinelRef} className="product-load-sentinel" aria-hidden="true" />
       ) : null}
+      {loadMoreError ? <div className="product-load-more-error"><span>{t("shop.copy.couldNotLoadMore")}</span><button type="button" className="text-btn" onClick={()=>void retryMore()} disabled={loadingMore}>{loadingMore?t("shop.copy.retrying"):t("shop.copy.retry")}</button></div> : null}
       <BackToTop />
     </Screen>
   );

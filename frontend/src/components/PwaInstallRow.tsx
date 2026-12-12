@@ -5,7 +5,7 @@ import { useI18n } from "../lib/i18n";
 import { takePwaInstallPrompt } from "../lib/pwa";
 
 export function PwaInstallRow() {
-  const { L } = useI18n();
+  const { t } = useI18n();
   const [installed, setInstalled] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
@@ -47,18 +47,18 @@ export function PwaInstallRow() {
     <>
       <button type="button" className="glass account-link" onClick={() => void install()} disabled={installed}>
         <Icon name={installed ? "check" : "sparkles"} size={18} />
-        <span>{installed ? L("已安装 Velnora", "Velnora is installed", "Đã cài Velnora") : L("安装 Velnora", "Install Velnora", "Cài đặt Velnora")}</span>
+        <span>{installed ? t("pwa.copy.velnoraIsInstalled") : t("pwa.copy.installVelnora")}</span>
         {!installed ? <Icon name="chevron" size={14} className="chevron" /> : null}
       </button>
       {helpOpen ? (
-        <Sheet title={L("安装 Velnora", "Install Velnora", "Cài đặt Velnora")} onClose={() => setHelpOpen(false)}>
+        <Sheet title={t("pwa.copy.installVelnora")} onClose={() => setHelpOpen(false)}>
           <div className="sheet-hero">
             <p className="eyebrow">Velnora</p>
-            <p className="statement">{L("添加到主屏幕", "Add to Home Screen", "Thêm vào màn hình chính")}</p>
+            <p className="statement">{t("pwa.copy.addToHomeScreen")}</p>
             <p className="note">
               {isIOS
-                ? L("在 Safari 中点底部的分享按钮，再选择「添加到主屏幕」。", "In Safari, tap Share, then choose “Add to Home Screen”.", "Trong Safari, nhấn Chia sẻ rồi chọn “Thêm vào màn hình chính”.")
-                : L("打开浏览器菜单，选择「安装应用」或「添加到主屏幕」。", "Open your browser menu and choose “Install app” or “Add to Home Screen”.", "Mở menu trình duyệt rồi chọn “Cài đặt ứng dụng” hoặc “Thêm vào màn hình chính”.")}
+                ? t("pwa.copy.inSafariTapShareThen")
+                : t("pwa.copy.openYourBrowserMenuAnd")}
             </p>
           </div>
         </Sheet>

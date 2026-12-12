@@ -20,7 +20,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
   const navigate = useNavigate();
   const openProduct = useProductNavigation();
   const { id = "" } = useParams();
-  const { locale, t, L, formatPrice, count, unit, catLabel, productText } = useI18n();
+  const { t, locale, formatPrice, count, unit, catLabel, productText } = useI18n();
   const shop = useShopStore((state) => state.catalog.shop);
   const products = useShopStore((state) => state.catalog.products);
   const cart = useShopStore((state) => state.cart);
@@ -107,7 +107,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
       setReviewRating(5);
       setReviewOpen(false);
     } catch (error) {
-      setReviewError(error instanceof Error ? error.message : L("网络不通，请稍后再试", "Network error, please retry", "Lỗi mạng, vui lòng thử lại"));
+      setReviewError(error instanceof Error ? error.message : t("product.copy.networkErrorPleaseRetry"));
     } finally {
       setReviewPending(false);
     }
@@ -115,24 +115,24 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
 
   const reviewButton = (() => {
     if (eligibility === "ok") {
-      return { label: L("写评价", "Write a Review", "Viết đánh giá"), disabled: false, onClick: () => setReviewOpen(true) };
+      return { label: t("product.copy.writeAReview"), disabled: false, onClick: () => setReviewOpen(true) };
     }
     if (eligibility === "login") {
       return {
-        label: L("登录后评价", "Log in to Review", "Đăng nhập để đánh giá"),
+        label: t("product.copy.logInToReview"),
         disabled: false,
         onClick: () => navigate("/login", { state: { from: `/product/${id}` } }),
       };
     }
     if (eligibility === "not_received") {
       return {
-        label: L("确认收货后可评价", "Review after receipt", "Nhận hàng để đánh giá"),
+        label: t("product.copy.reviewAfterReceipt"),
         disabled: true,
         onClick: () => {},
       };
     }
     return {
-      label: eligibility === null ? L("写评价", "Write a Review", "Viết đánh giá") : L("购买后可评价", "Buy to Review", "Mua để đánh giá"),
+      label: eligibility === null ? t("product.copy.writeAReview") : t("product.copy.buyToReview"),
       disabled: eligibility !== null,
       onClick: () => {},
     };
@@ -355,7 +355,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
     product.stock <= 0
       ? t("common.soldOut")
       : justAdded
-        ? L("已加入", "Added", "Đã thêm")
+        ? t("product.copy.added")
         : t("product.addToCart");
 
   return (
@@ -372,7 +372,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
                 onClick={() => navigate("/support", { state: { product } })}
               >
                 <Icon name="headset" size={19} />
-                <span>{L("客服", "Help", "Hỗ trợ")}</span>
+                <span>{t("product.copy.help")}</span>
               </button>
               <div className="pdp-action-group">
                 <button
@@ -389,7 +389,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
                   disabled={product.stock <= 0}
                   onClick={handleBuyNow}
                 >
-                  {L("立即购买", "Buy Now", "Mua ngay")}
+                  {t("product.copy.buyNow")}
                 </button>
               </div>
             </div>
@@ -408,10 +408,10 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
         <nav className={`pdp-top-tabs${scrolled ? " visible" : ""}`} aria-label="Product sections">
           {productSections.map((key) => {
             const label = key === "goods"
-              ? L("商品", "Goods", "Sản phẩm")
+              ? t("product.copy.goods")
               : key === "reviews"
-                ? L("评价", "Reviews", "Đánh giá")
-                : L("详情", "Details", "Chi tiết");
+                ? t("product.copy.reviews")
+                : t("product.copy.details");
             return (
             <button
               key={key}
@@ -429,7 +429,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
           <button
             type="button"
             className="pdp-top-btn pressable"
-            aria-label={L("口袋", "Bag", "Giỏ")}
+            aria-label={t("product.copy.bag")}
             onClick={() => navigate("/cart")}
           >
             <Icon name="bag" size={17} />
@@ -440,7 +440,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
           <button
             type="button"
             className={`pdp-top-btn pressable${favorites.includes(product.id) ? " active" : ""}`}
-            aria-label={favorites.includes(product.id) ? L("取消收藏", "Remove favorite", "Bỏ lưu") : L("收藏", "Save", "Lưu")}
+            aria-label={favorites.includes(product.id) ? t("product.copy.removeFavorite") : t("product.copy.save")}
             aria-pressed={favorites.includes(product.id)}
             onClick={() => toggleFavorite(product.id)}
           >
@@ -491,15 +491,15 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
           <div className="pdp-service-row">
             <span className="pdp-service-item">
               <Icon name="check" size={13} />
-              {L("工作室直发", "Studio Direct", "Gửi từ xưởng")}
+              {t("product.copy.studioDirect")}
             </span>
             <span className="pdp-service-item">
               <Icon name="check" size={13} />
-              {L("次日发出", "Next-day Ship", "Giao hôm sau")}
+              {t("product.copy.nextDayShip")}
             </span>
             <span className="pdp-service-item">
               <Icon name="check" size={13} />
-              {L("售后有客服", "After-sales support", "Có hỗ trợ hậu mãi")}
+              {t("product.copy.afterSalesSupport")}
             </span>
           </div>
           <button
@@ -507,7 +507,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
             className="text-btn pdp-policy-link"
             onClick={() => navigate("/service-policy")}
           >
-            {L("查看配送与售后政策", "Shipping & returns policy", "Chính sách vận chuyển & đổi trả")}
+            {t("product.copy.shippingReturnsPolicy")}
             <Icon name="chevron" size={13} className="chevron" />
           </button>
         </div>
@@ -540,7 +540,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
             onClick={() => navigate("/support", { state: { product } })}
           >
             <Icon name="headset" size={18} />
-            <span>{L("客服", "Help", "Hỗ trợ")}</span>
+            <span>{t("product.copy.help")}</span>
           </button>
           <button
             type="button"
@@ -558,14 +558,14 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
             disabled={product.stock <= 0}
             onClick={handleBuyNow}
           >
-            {L("立即购买", "Buy Now", "Mua ngay")}
+            {t("product.copy.buyNow")}
           </button>
         </div>
         </div>
         </div>
 
         <div ref={reviewsRef}>
-          <SectionLabel>{L("商品评价", "Reviews", "Đánh giá sản phẩm")}</SectionLabel>
+          <SectionLabel>{t("product.copy.reviews")}</SectionLabel>
           <div className="glass review-card">
             <div className="review-head">
               <div className="review-score">
@@ -600,56 +600,28 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
         </div>
 
         <div ref={detailRef}>
-          <SectionLabel>{L("商品详情", "Product Details", "Chi tiết sản phẩm")}</SectionLabel>
+          <SectionLabel>{t("product.copy.productDetails")}</SectionLabel>
           <div className="glass pdp-detail-card">
             <div className="pdp-detail-block">
-              <h3>{L("设计说明", "About this piece", "Giới thiệu sản phẩm")}</h3>
+              <h3>{t("product.copy.aboutThisPiece")}</h3>
               <p>
-                {L(
-                  `${product.name}属于${product.series}，产自${product.origin}。${product.summary}，${product.note}。适合日常居家、书房或客厅空间使用。`,
-                  `${productText(product, "name")} is part of the ${productText(product, "series")} crafted in ${product.origin}. ${productText(product, "summary")}. ${productText(product, "note")}.`,
-                  `${productText(product, "name")} thuộc bộ sưu tập ${productText(product, "series")}, chế tác tại ${product.origin}. ${productText(product, "summary")}. ${productText(product, "note")}.`,
-                )}
+                {t("product.copy.nameIsPartOfThe", { name: productText(product, "name"), series: productText(product, "series"), origin: product.origin, summary: productText(product, "summary"), note: productText(product, "note") })}
               </p>
             </div>
             <div className="pdp-detail-block">
-              <h3>{L("使用与养护", "Care & Usage", "Hướng dẫn sử dụng & bảo quản")}</h3>
+              <h3>{t("product.copy.careUsage")}</h3>
               <p>
                 {product.category === "tea"
-                  ? L(
-                      "请按商品包装建议冲泡，并密封避光、防潮保存。",
-                      "Follow the brewing guidance on the package. Store sealed, away from light and moisture.",
-                      "Pha theo hướng dẫn trên bao bì. Bảo quản kín, tránh ánh sáng và độ ẩm.",
-                    )
+                  ? t("product.copy.followTheBrewingGuidanceOn")
                   : product.category === "scent" && isCandle
-                    ? L(
-                        "每次点燃前将烛芯修剪至约 5 mm；首次点燃可让表层蜡液均匀融化。",
-                        "Trim the wick to about 5 mm before each burn. On the first use, let the wax melt evenly across the surface.",
-                        "Cắt bấc còn khoảng 5 mm trước mỗi lần đốt. Ở lần đầu, để sáp tan đều trên bề mặt.",
-                      )
+                    ? t("product.copy.trimTheWickToAbout")
                     : product.category === "scent"
-                  ? L(
-                      "点燃顶端待明火熄灭后置于耐热香插上，建议在通风处使用，避免风口直吹。",
-                      "Light the tip until it glows, gently fan out the flame, and place on a heat-resistant holder in a ventilated space.",
-                      "Đốt đầu nhang cho đến khi cháy đỏ, quạt nhẹ tắt lửa rồi đặt lên đế chịu nhiệt ở nơi thoáng gió.",
-                    )
+                  ? t("product.copy.lightTheTipUntilIt")
                   : product.category === "tableware"
-                      ? L(
-                          "建议用温水与中性洗剂轻柔手洗，避免钢丝球擦拭，洗后自然晾干。",
-                          "Hand wash with mild soap and warm water. Dry naturally with a soft cloth.",
-                          "Rửa nhẹ bằng nước ấm và xà phòng dịu nhẹ, tránh dùng cọ kim loại và để khô tự nhiên.",
-                        )
+                      ? t("product.copy.handWashWithMildSoap")
                       : product.category === "textile" && isTextile
-                        ? L(
-                          "建议冷水轻柔手洗或套袋机洗，阴凉处自然悬挂晾干以保持织物手感。",
-                          "Gentle machine wash cold or hand wash. Hang dry in shade to preserve natural fibers.",
-                          "Giặt tay nhẹ với nước lạnh hoặc giặt máy chế độ nhẹ, phơi trong bóng râm để giữ độ mềm của vải.",
-                          )
-                        : L(
-                            "请按商品材质与随附说明进行养护，避免使用可能损伤表面的清洁方式。",
-                            "Care for the item according to its material and included instructions. Avoid cleaning methods that may damage the surface.",
-                            "Bảo quản theo chất liệu và hướng dẫn đi kèm. Tránh cách vệ sinh có thể làm hỏng bề mặt.",
-                          )}
+                        ? t("product.copy.gentleMachineWashColdOr")
+                        : t("product.copy.careForTheItemAccording")}
               </p>
             </div>
             {gallery[1] ? (
@@ -668,7 +640,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
       </div>
 
       {reviewOpen ? (
-        <Sheet title={L("发表评价", "Write a Review", "Viết đánh giá")} onClose={() => setReviewOpen(false)}>
+        <Sheet title={t("product.copy.writeAReview")} onClose={() => setReviewOpen(false)}>
           <form
             className="review-form"
             onSubmit={(e) => {
@@ -693,7 +665,7 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
               className="review-textarea"
               value={reviewText}
               onChange={(e) => setReviewText(e.target.value)}
-              placeholder={L("写下你的使用体验与感受...", "Share your thoughts on this product...", "Chia sẻ trải nghiệm của bạn về sản phẩm...")}
+              placeholder={t("product.copy.shareYourThoughtsOnThis")}
             />
             {reviewError ? <p className="form-error">{reviewError}</p> : null}
             <button
@@ -704,8 +676,8 @@ export function ProductPage({ onClose }: { onClose?: () => void } = {}) {
             >
               {reviewPending ? <LoadingMark /> : null}
               {reviewPending
-                ? L("正在提交...", "Submitting...", "Đang gửi...")
-                : L("提交评价", "Submit Review", "Gửi đánh giá")}
+                ? t("product.copy.submitting")
+                : t("product.copy.submitReview")}
             </button>
           </form>
         </Sheet>

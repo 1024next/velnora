@@ -4,6 +4,8 @@ import type { Category, Product } from "../types/shop";
 export type ShopSortKey = "default" | "price-asc" | "price-desc" | "sales-desc" | "rating-desc";
 export type ShopViewMode = "grid" | "list";
 
+export interface ShopFilters { priceMin: string; priceMax: string; inStock: boolean; minRating: number }
+
 export interface ShopViewCache {
   shown: Product[];
   total: number;
@@ -12,6 +14,7 @@ export interface ShopViewCache {
   query: string;
   sort: string;
   view: ShopViewMode;
+  filters?: ShopFilters;
 }
 
 export const shopViewCache = new Map<string, ShopViewCache>();

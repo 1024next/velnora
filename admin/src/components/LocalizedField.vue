@@ -13,12 +13,16 @@ const props = withDefaults(defineProps<{
   multiline?: boolean;
   maxLength?: number;
   showWordLimit?: boolean;
+  activeLocale?: AdminLocale;
+  showLocaleTabs?: boolean;
 }>(), {
   placeholder: () => ({}),
   required: false,
   multiline: false,
   maxLength: undefined,
   showWordLimit: false,
+  activeLocale: undefined,
+  showLocaleTabs: true,
 });
 
 const emit = defineEmits<{
@@ -27,12 +31,13 @@ const emit = defineEmits<{
   "update:vi": [value: string];
 }>();
 
-const activeLocale = ref<AdminLocale>("zh");
-const value = computed(() => props[activeLocale.value]);
-const currentPlaceholder = computed(() => props.placeholder[activeLocale.value] ?? "");
+const localLocale = ref<AdminLocale>("zh");
+const currentLocale = computed(() => props.activeLocale ?? localLocale.value);
+const value = computed(() => props[currentLocale.value]);
+const currentPlaceholder = computed(() => props.placeholder[currentLocale.value] ?? "");
 
 function updateValue(next: string) {
-	switch (activeLocale.value) {
+	switch (currentLocale.value) {
 	case "zh":
 		emit("update:zh", next);
 		break;
@@ -51,7 +56,7 @@ function updateValue(next: string) {
     <template #label>
       <div class="localized-field-label">
         <span>{{ label }}</span>
-        <el-radio-group v-model="activeLocale" size="small" class="localized-field-tabs">
+        <el-radio-group v-if="showLocaleTabs" v-model="localLocale" size="small" class="localized-field-tabs">
           <el-radio-button value="zh">中文</el-radio-button>
           <el-radio-button value="en">English</el-radio-button>
           <el-radio-button value="vi">Tiếng Việt</el-radio-button>

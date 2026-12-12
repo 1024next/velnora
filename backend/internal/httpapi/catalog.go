@@ -37,13 +37,39 @@ func paginateProducts(r *http.Request, list []store.Product, lang string, sales 
 	catFilter := strings.TrimSpace(q.Get("category"))
 	needle := strings.ToLower(strings.TrimSpace(q.Get("q")))
 	sortBy := strings.TrimSpace(q.Get("sort"))
+	priceMin, minErr := strconv.Atoi(q.Get("priceMin"))
+	if minErr != nil {
+		priceMin = 0
+	}
+	priceMax, maxErr := strconv.Atoi(q.Get("priceMax"))
+	if maxErr != nil {
+		priceMax = 0
+	}
+	minRating, _ := strconv.ParseFloat(q.Get("minRating"), 64)
+	inStock := q.Get("inStock") == "1"
+	excludeFeatured := q.Get("excludeFeatured") == "1"
 
 	filtered := make([]store.Product, 0, len(list))
 	for _, raw := range list {
+		if excludeFeatured && raw.Featured {
+			continue
+		}
 		if catFilter != "" && catFilter != "all" && raw.Category != catFilter {
 			continue
 		}
 		p := localizeProduct(raw, lang)
+		if priceMin > 0 && p.Price < priceMin {
+			continue
+		}
+		if priceMax > 0 && p.Price > priceMax {
+			continue
+		}
+		if inStock && p.Stock <= 0 {
+			continue
+		}
+		if minRating > 0 && ratings[raw.ID] < minRating {
+			continue
+		}
 		if needle != "" {
 			haystack := strings.ToLower(p.Name + " " + p.Series + " " + p.Summary + " " + p.Note + " " + p.Scent + " " + p.CategoryLabel + " " + raw.Name + " " + raw.NameEn)
 			if !strings.Contains(haystack, needle) {
@@ -148,6 +174,9 @@ func (s *Server) productSortMetrics(r *http.Request) (map[string]int, map[string
 				ratings = s.store.ProductRatings()
 			}
 		}
+	}
+	if r.URL.Query().Get("minRating") != "" && ratings == nil {
+		ratings = s.store.ProductRatings()
 	}
 	return sales, ratings
 }

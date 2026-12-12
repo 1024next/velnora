@@ -12,12 +12,16 @@ import type { ChatMessage } from "../types/support";
 
 function getGuestSessionId() {
   const key = "velnora-support-sid";
-  let sid = localStorage.getItem(key);
-  if (!sid) {
-    sid = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-    localStorage.setItem(key, sid);
+  try {
+    let sid = localStorage.getItem(key);
+    if (!sid) {
+      sid = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      localStorage.setItem(key, sid);
+    }
+    return sid;
+  } catch {
+    return `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   }
-  return sid;
 }
 
 function nowTime() {
@@ -29,33 +33,34 @@ export function SupportPage() {
   const navigate = useNavigate();
   const openProduct = useProductNavigation();
   const location = useLocation();
-  const { locale, t, L, formatPrice, productText } = useI18n();
+  const { t, locale, formatPrice, productText } = useI18n();
   const token = useShopStore((state) => state.token);
   const product = (location.state as { product?: Product } | null)?.product;
-  const sessionId = useRef(getGuestSessionId());
+  const [sessionId] = useState(getGuestSessionId);
 
   const welcomeMsg: ChatMessage = {
     id: "welcome",
     role: "agent",
-    text: L(
-      "你好，欢迎来到 Velnora 工作室客服。请问有什么可以帮到你？",
-      "Hi! Welcome to Velnora Studio Support. How can I help you today?",
-      "Xin chào! Chào mừng đến với hỗ trợ Velnora. Chúng tôi có thể giúp gì cho bạn?",
-    ),
+    text: t("support.copy.hiWelcomeToVelnoraStudio"),
     time: nowTime(),
   };
 
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([welcomeMsg]);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
+    let requestController: AbortController | null = null;
     const fetchHistory = () => {
-      supportApi.history(sessionId.current, token || undefined)
+      if (!active || document.visibilityState === "hidden" || requestController) return;
+      const controller = new AbortController();
+      requestController = controller;
+      supportApi.history(sessionId, token || undefined, controller.signal)
         .then((rows: SupportMessage[]) => {
-          if (!active || !Array.isArray(rows)) return;
+          if (!active || controller.signal.aborted || !Array.isArray(rows)) return;
           const mapped: ChatMessage[] = rows.map((r) => ({
             id: `srv-${r.id}`,
             role: r.sender === "agent" ? "agent" : "user",
@@ -64,22 +69,31 @@ export function SupportPage() {
           }));
           setMessages([welcomeMsg, ...mapped]);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (requestController === controller) requestController = null;
+        });
     };
     fetchHistory();
     const timer = window.setInterval(fetchHistory, 5000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") fetchHistory();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       active = false;
+      requestController?.abort();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.clearInterval(timer);
     };
   }, [token, locale]);
 
-  const quickQuestions =
-    locale === "vi"
-      ? ["Khi nào đơn hàng được gửi?", "Chính sách đổi trả", "Có gói quà không?", "Giờ mở cửa xưởng"]
-      : locale === "en"
-        ? ["When will my order ship?", "Return & exchange policy", "Gift wrapping options", "Studio hours"]
-        : ["什么时候发货？", "退换货怎么处理？", "支持礼盒包装吗？", "线下门店营业时间"];
+  const quickQuestions = [
+    t("support.quickQuestion.shippingTime"),
+    t("support.quickQuestion.returns"),
+    t("support.quickQuestion.giftWrap"),
+    t("support.quickQuestion.studioHours"),
+  ];
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -89,15 +103,16 @@ export function SupportPage() {
     const clean = text.trim();
     if (!clean || sending) return;
     setSending(true);
-    setInput("");
+    setSendError("");
     try {
-      const created = await supportApi.send(sessionId.current, clean, token || undefined);
+      const created = await supportApi.send(sessionId, clean, token || undefined);
+      setInput((current) => current === clean ? "" : current);
       setMessages((prev) => [
         ...prev,
         { id: `srv-${created.id}`, role: "user", text: created.content, time: created.createdAt.slice(-5) || nowTime() },
       ]);
     } catch {
-      setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: clean, time: nowTime() }]);
+      setSendError(t("support.copy.sendFailed"));
     } finally {
       setSending(false);
     }
@@ -116,17 +131,18 @@ export function SupportPage() {
             send(input);
           }}
         >
+          {sendError ? <p className="form-error support-send-error" role="alert">{sendError}</p> : null}
           <div className="glass support-input-bar">
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={L("输入你想咨询的问题...", "Type a message...", "Nhập câu hỏi của bạn...")}
+              placeholder={t("support.copy.typeAMessage")}
             />
             <button
               type="submit"
               className="support-send-btn pressable"
-              aria-label={L("发送", "Send", "Gửi")}
-              disabled={!input.trim()}
+              aria-label={t("support.copy.send")}
+              disabled={!input.trim() || sending}
               aria-busy={sending}
             >
               {sending ? <LoadingMark /> : <Icon name="send" size={16} />}
@@ -136,11 +152,11 @@ export function SupportPage() {
       }
     >
       <StickyPageHeader
-        title={L("在线客服", "Studio Support", "Hỗ trợ trực tuyến")}
+        title={t("support.copy.studioSupport")}
         onBack={() => navigate(-1)}
         backLabel={t("common.back")}
         tone="quiet"
-        subtitle={<span className="support-header-status"><i className="support-online-dot" />{L("在线", "Online", "Trực tuyến")}</span>}
+        subtitle={<span className="support-header-status"><i className="support-online-dot" />{t("support.copy.online")}</span>}
       />
 
       {product ? (
@@ -151,7 +167,7 @@ export function SupportPage() {
         >
           {product.image ? <img src={product.image} alt={productText(product, "name")} /> : null}
           <div className="support-product-meta">
-            <span className="support-product-tag">{L("当前咨询商品", "Inquiring about", "Sản phẩm đang hỏi")}</span>
+            <span className="support-product-tag">{t("support.copy.inquiringAbout")}</span>
             <strong>{productText(product, "name")}</strong>
             <span>{formatPrice(product.price)}</span>
           </div>

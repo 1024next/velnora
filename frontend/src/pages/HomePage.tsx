@@ -12,15 +12,18 @@ import { rememberProducts } from "../lib/productCache";
 import { useShopStore } from "../stores/useShopStore";
 import type { Category, Product } from "../types/shop";
 import { categoryNavigation, homeCategoryLines } from "../lib/categories";
+import { couponApi } from "../api";
+import { WelcomeCouponModal } from "../components/campaign/WelcomeCouponModal";
+import type { CouponCampaign } from "../types/shop";
 
 let savedHomeVisibleCount = 12;
 
 export function HomePage() {
   const navigate = useNavigate();
   const openProduct = useProductNavigation();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const isHomeRoute = pathname === "/";
-  const { locale, setLocale, t, L, formatPrice, catLabel, productText } = useI18n();
+  const { t, locale, setLocale, formatPrice, catLabel, productText } = useI18n();
   const catalog = useShopStore((state) => state.catalog);
   const featuredProducts = useShopStore((state) => state.featuredProducts);
   const unreadNoticeCount = useShopStore((state) => state.token ? state.notices.filter((notice) => !notice.read).length : 0);
@@ -28,13 +31,47 @@ export function HomePage() {
   const catalogLoadingMore = useShopStore((state) => state.catalogLoadingMore);
   const loadMoreProducts = useShopStore((state) => state.loadMoreProducts);
   const catalogHasMore = useShopStore((state) => state.catalogHasMore);
+  const token = useShopStore((state) => state.token);
   const products = catalog.products;
   const [studioOpen, setStudioOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(savedHomeVisibleCount);
   const [loadMoreArmed, setLoadMoreArmed] = useState(false);
   const [heroIndex, setHeroIndex] = useState(0);
+  const [welcomeCampaign, setWelcomeCampaign] = useState<CouponCampaign | null>(null);
   const heroTrackRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const welcomeDismissedRef = useRef(false);
+  const autoClaimingRef = useRef(false);
+  const claimActivityAfterLogin = Number(new URLSearchParams(search).get("activityId") ?? 0);
+
+  useEffect(() => {
+    if (!isHomeRoute) return;
+    if (token) {
+      setWelcomeCampaign(null);
+      return;
+    }
+    if (welcomeDismissedRef.current) return;
+    let cancelled = false;
+    void couponApi.welcome().then((campaign) => {
+      if (cancelled || !campaign.active || campaign.claimed) {
+        return;
+      }
+      setWelcomeCampaign(campaign);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [isHomeRoute, token]);
+
+  useEffect(() => {
+    if (!isHomeRoute || !claimActivityAfterLogin || !token || autoClaimingRef.current) return;
+    autoClaimingRef.current = true;
+    void couponApi.claim(claimActivityAfterLogin, token).then(() => {
+      navigate("/", { replace: true });
+    }).catch(() => {
+      navigate(`/coupons?activityId=${claimActivityAfterLogin}`, { replace: true });
+    }).finally(() => {
+      autoClaimingRef.current = false;
+    });
+  }, [claimActivityAfterLogin, isHomeRoute, token, navigate]);
 
   const featured = featuredProducts[0] ?? products[0];
 
@@ -42,16 +79,8 @@ export function HomePage() {
     const shop = catalog.shop;
     const shopName = shop.name || "Velnora";
     const origin = resolveSiteOrigin(shop.siteUrl);
-    const defaultTitle = L(
-      `${shopName} — 香品与艾草、茶与饮、器物、织物与家居生活馆`,
-      `${shopName} — Incense & Moxa, Tea, Objects & Home Goods`,
-      `${shopName} — Hương liệu & ngải cứu, trà, đồ dùng và gia dụng`,
-    );
-    const defaultDesc = L(
-      `${shopName} 甄选香品与艾草、茶与饮、手作器物、织物与家居好物，支持全球直邮与多币种结算。`,
-      `Discover incense, moxa, tea, handcrafted objects, textiles, and home goods at ${shopName}. Worldwide shipping.`,
-      `Khám phá hương liệu, ngải cứu, trà, đồ thủ công, vải vóc và gia dụng tại ${shopName}. Giao hàng toàn cầu.`,
-    );
+    const defaultTitle = t("home.copy.shopnameIncenseMoxaTeaObjects", { shopName: shopName });
+    const defaultDesc = t("home.copy.discoverIncenseMoxaTeaHandcrafted", { shopName: shopName });
     const title = locale === "zh" && shop.seoTitle ? shop.seoTitle : defaultTitle;
     const description = locale === "zh" && shop.seoDescription ? shop.seoDescription : defaultDesc;
     const cover = featured?.images?.[0] || featured?.image;
@@ -78,7 +107,7 @@ export function HomePage() {
         },
       ],
     };
-  }, [L, catalog.shop, featured, locale]);
+  }, [t, catalog.shop, featured, locale]);
 
   usePageSeo(homeSeo);
 
@@ -181,10 +210,11 @@ export function HomePage() {
   }
 
   return (
+    <>
     <Screen tone="scenic" variant="hero" dock={<TabBar current="home" />}>
       <header className="toolbar home-mobile-toolbar">
         <Pill onClick={() => setStudioOpen(true)}>
-          {catalog.shop.name} · {L("中国", "Global", "Việt Nam")}
+          {catalog.shop.name} · {t("home.copy.global")}
         </Pill>
         <div className="toolbar-actions">
           <LangToggle />
@@ -233,7 +263,7 @@ export function HomePage() {
                     </p>
                     <div className="home-featured-foot">
                       <span className="home-featured-price">{formatPrice(item.price)}</span>
-                      <span className="home-featured-cta">{L("去看看", "View", "Xem ngay")}</span>
+                      <span className="home-featured-cta">{t("home.copy.view")}</span>
                     </div>
                   </div>
                 </button>
@@ -305,7 +335,7 @@ export function HomePage() {
           {catalogLoading && products.length === 0 ? (
             <ProductLoadingSkeleton
               count={4}
-              label={L("商品加载中", "Loading products", "Đang tải sản phẩm")}
+              label={t("home.copy.loadingProducts")}
             />
           ) : (
             <div className="product-grid">
@@ -332,7 +362,7 @@ export function HomePage() {
                     <div className="product-card-foot">
                       <span className="product-card-price">{formatPrice(product.price)}</span>
                       <span className="product-card-stock">
-                        {L(`已售 ${soldCount(product.id)}`, `${soldCount(product.id)} sold`, `Đã bán ${soldCount(product.id)}`)}
+                        {t("home.copy.nSold", { n: soldCount(product.id) })}
                       </span>
                     </div>
                   </div>
@@ -345,16 +375,12 @@ export function HomePage() {
       </div>
 
       {studioOpen ? (
-        <Sheet title={L("国家与地区", "Region & Currency", "Quốc gia & Tiền tệ")} onClose={() => setStudioOpen(false)}>
+        <Sheet title={t("home.copy.regionCurrency")} onClose={() => setStudioOpen(false)}>
           <div className="sheet-hero">
             <p className="eyebrow">{catalog.shop.name}</p>
-            <p className="statement">{L("选择国家 / 地区", "Choose your region", "Chọn quốc gia / khu vực")}</p>
+            <p className="statement">{t("home.copy.chooseYourRegion")}</p>
             <p className="note">
-              {L(
-                "切换地区将自动同步界面语言与结算货币",
-                "Switching region automatically updates language and currency",
-                "Đổi khu vực sẽ tự động đồng bộ ngôn ngữ và đơn vị tiền tệ",
-              )}
+              {t("home.copy.switchingRegionAutomaticallyUpdatesLanguage")}
             </p>
           </div>
           <div className="glass panel-list">
@@ -392,6 +418,14 @@ export function HomePage() {
         </Sheet>
       ) : null}
       <BackToTop />
-    </Screen>
+      </Screen>
+      {isHomeRoute && !token && welcomeCampaign ? <WelcomeCouponModal campaign={welcomeCampaign} claimed={false} claiming={false} onClaim={() => {
+        const activityId = welcomeCampaign.activityId;
+        navigate(`/register?activityId=${activityId}`, { state: { from: `/?activityId=${activityId}` } });
+      }} onClose={() => {
+        welcomeDismissedRef.current = true;
+        setWelcomeCampaign(null);
+      }} /> : null}
+    </>
   );
 }
